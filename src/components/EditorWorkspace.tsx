@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Check,
   Film,
+  Smartphone,
 } from 'lucide-react';
 import {
   EditorSettings,
@@ -30,6 +31,7 @@ import { ImageCanvas } from './ImageCanvas';
 import { PanelResults } from './PanelResults';
 import { PdfExportModal } from './PdfExportModal';
 import { VideoDrawer } from './VideoDrawer';
+import { SwipePreviewModal } from './SwipePreviewModal';
 import {
   calculateSlices,
   generatePanelOutputs,
@@ -119,6 +121,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 }) => {
   // Mobile active tab: 'controls' | 'canvas' | 'results'
   const [mobileTab, setMobileTab] = useState<'controls' | 'canvas' | 'results'>('canvas');
+  const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(true);
+  const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
+  const [isSwipePreviewOpen, setIsSwipePreviewOpen] = useState(false);
+  const [isProToolsOpen, setIsProToolsOpen] = useState(false);
 
   // Selected panel ID
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
@@ -739,7 +745,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           <span className="text-gray-400 dark:text-gray-500">•</span>
           <span className="font-semibold">{currentSlices.length}P</span>
           {(settings.enhanceTo8K || settings.resolutionMode === '8k') && (
-            <span className="px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold text-[10px] hidden xs:inline">
+            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-[#E05D26] font-bold text-[10px] hidden xs:inline border border-amber-300 dark:border-amber-800">
               8K
             </span>
           )}
@@ -876,12 +882,12 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               type="button"
               disabled={isGenerating}
               onClick={handleBatchExportZip}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs shadow-sm transition-all active:scale-95 disabled:opacity-50"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#E05D26] hover:bg-[#C94E1B] text-white font-semibold text-xs shadow-xs transition-all active:scale-95 disabled:opacity-50"
               title="Download all slices from all images in this batch as a single ZIP archive"
             >
-              <FileArchive className="w-3.5 h-3.5 text-amber-300" />
+              <FileArchive className="w-3.5 h-3.5 text-amber-200" />
               <span>Download All as Zip</span>
-              <span className="px-1 py-0.2 rounded bg-purple-800 text-[10px] font-mono font-bold">
+              <span className="px-1 py-0.2 rounded bg-black/25 text-[10px] font-mono font-bold">
                 {images.length}
               </span>
             </button>
@@ -892,27 +898,29 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       {/* Main 3-Column Workspace Area */}
       <div className="flex-1 flex overflow-hidden relative">
         {/* Left Column: Controls (Sidebar) */}
-        <div
-          className={`w-full lg:w-80 xl:w-96 shrink-0 h-full border-r border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#0D1117] transition-colors ${
-            mobileTab === 'controls' ? 'block absolute inset-0 z-30 bg-white dark:bg-[#0D1117]' : 'hidden lg:block'
-          }`}
-        >
-          <ControlPanel
-            image={image}
-            batchCount={images.length}
-            settings={settings}
-            smartSuggestions={smartSuggestions}
-            sliceCount={currentSlices.length}
-            isGenerating={isGenerating}
-            onUpdateSettings={onUpdateSettings}
-            onGenerate={handleGeneratePanels}
-            onReplaceImage={onReplaceImage}
-            onRemoveImage={onRemoveImage}
-            onToast={onToast}
-            onCloseMobile={() => setMobileTab('canvas')}
-            agentHighlight={agentHighlight}
-          />
-        </div>
+        {isLeftSidebarOpen && (
+          <div
+            className={`w-full lg:w-80 xl:w-96 shrink-0 h-full border-r border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#0D1117] transition-all ${
+              mobileTab === 'controls' ? 'block absolute inset-0 z-30 bg-white dark:bg-[#0D1117]' : 'hidden lg:block'
+            }`}
+          >
+            <ControlPanel
+              image={image}
+              batchCount={images.length}
+              settings={settings}
+              smartSuggestions={smartSuggestions}
+              sliceCount={currentSlices.length}
+              isGenerating={isGenerating}
+              onUpdateSettings={onUpdateSettings}
+              onGenerate={handleGeneratePanels}
+              onReplaceImage={onReplaceImage}
+              onRemoveImage={onRemoveImage}
+              onToast={onToast}
+              onCloseMobile={() => setMobileTab('canvas')}
+              agentHighlight={agentHighlight}
+            />
+          </div>
+        )}
 
         {/* Center Column: Live Interactive Canvas */}
         <div
@@ -920,6 +928,230 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             mobileTab === 'canvas' ? 'block' : 'hidden lg:block'
           } ${agentHighlight === 'canvas' ? 'ring-2 ring-blue-500 shadow-lg' : ''}`}
         >
+          {/* Floating Contextual Quick-Action Bar */}
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 hidden sm:flex items-center gap-1.5 p-1 rounded-2xl bg-white/95 dark:bg-[#0B0E14]/95 border border-slate-200/90 dark:border-slate-800/90 shadow-lg backdrop-blur-md text-xs select-none">
+            {/* Toggle Left Settings Sidebar */}
+            <button
+              type="button"
+              onClick={() => setIsLeftSidebarOpen(!isLeftSidebarOpen)}
+              className={`p-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
+                isLeftSidebarOpen
+                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+              title={isLeftSidebarOpen ? 'Collapse Settings' : 'Expand Settings'}
+            >
+              <Sliders className="w-3.5 h-3.5 text-[#E05D26]" />
+              <span className="hidden md:inline">Settings</span>
+            </button>
+
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
+
+            {/* Quick Ratio Presets */}
+            <div className="flex items-center gap-0.5">
+              {(['4:5', '1:1', '9:16'] as const).map((ratio) => (
+                <button
+                  key={ratio}
+                  type="button"
+                  onClick={() => {
+                    onUpdateSettings((prev) => ({
+                      ...prev,
+                      aspectRatio: ratio,
+                    }));
+                  }}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                    settings.aspectRatio === ratio
+                      ? 'bg-[#E05D26] text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {ratio === '4:5' ? '4:5 Carousel' : ratio}
+                </button>
+              ))}
+            </div>
+
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
+
+            {/* Slide Count Stepper */}
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateSettings((prev) => ({
+                    ...prev,
+                    customSlicesX: Math.max(1, prev.customSlicesX - 1),
+                  }));
+                }}
+                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer font-bold"
+                title="Decrease slides"
+              >
+                -
+              </button>
+              <span className="font-mono font-bold text-slate-900 dark:text-white px-1 text-[11px]">
+                {currentSlices.length}P
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateSettings((prev) => ({
+                    ...prev,
+                    customSlicesX: prev.customSlicesX + 1,
+                  }));
+                }}
+                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer font-bold"
+                title="Increase slides"
+              >
+                +
+              </button>
+            </div>
+
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
+
+            {/* Auto Detect Gutters */}
+            {smartSuggestions.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const sug = smartSuggestions[0];
+                  onUpdateSettings({
+                    splitMode: sug.mode,
+                    rows: sug.rows,
+                    columns: sug.columns,
+                    verticalCount: sug.columns,
+                    horizontalCount: sug.rows,
+                  });
+                  onToast('Auto-detected Best Layout', `${sug.title}: ${sug.columns}×${sug.rows} panels applied.`, 'success');
+                }}
+                className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
+                title="Apply AI Smart Suggested Ratio"
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                <span className="hidden lg:inline">Auto-Detect</span>
+              </button>
+            )}
+
+            {/* Instagram Swipe Preview */}
+            <button
+              type="button"
+              onClick={() => {
+                if (generatedPanels.length === 0) {
+                  handleGeneratePanels();
+                }
+                setIsSwipePreviewOpen(true);
+              }}
+              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
+              title="Test Instagram Carousel Swipe Simulation"
+            >
+              <Smartphone className="w-3.5 h-3.5 text-[#E05D26]" />
+              <span>Swipe Preview</span>
+            </button>
+
+            {/* Pro Tools Popover Trigger */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsProToolsOpen(!isProToolsOpen)}
+                className={`p-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
+                  isProToolsOpen
+                    ? 'bg-slate-100 dark:bg-slate-800 text-[#E05D26] font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+                title="Advanced Pro Tools"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Pro Tools</span>
+              </button>
+
+              {isProToolsOpen && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-64 bg-white dark:bg-[#111827] rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-3 z-30 text-xs space-y-3 animate-in fade-in slide-in-from-top-1"
+                >
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                    <span className="font-bold text-slate-900 dark:text-white">Pro Studio Settings</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsProToolsOpen(false)}
+                      className="p-1 rounded text-slate-400 hover:text-white"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  {/* 8K Enhancement Toggle */}
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-medium text-slate-900 dark:text-white block">8K Studio Export</span>
+                      <span className="text-[10px] text-slate-500">Sharpen up to 7680px</span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={settings.enhanceTo8K}
+                      onChange={(e) => onUpdateSettings({ enhanceTo8K: e.target.checked })}
+                      className="rounded accent-[#E05D26] cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Overlap Sliders */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Seam Overlap</span>
+                      <span className="font-mono text-[10px] text-slate-500">{settings.overlapPixels || 0}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={settings.overlapPixels || 0}
+                      onChange={(e) => onUpdateSettings({ overlapPixels: Number(e.target.value) })}
+                      className="w-full accent-[#E05D26] cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Motion Video Studio Shortcut */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsProToolsOpen(false);
+                      setIsVideoDrawerOpen(true);
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
+                  >
+                    <Film className="w-3.5 h-3.5 text-[#E05D26]" />
+                    <span>Open Motion Video Drawer</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Quick Export ZIP button */}
+            <button
+              type="button"
+              onClick={handleDownloadZip}
+              disabled={isGenerating}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold text-white bg-[#E05D26] hover:bg-[#C94E1B] transition-all cursor-pointer shadow-2xs active:scale-95 disabled:opacity-50"
+              title="Download all panels as ZIP archive"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export ZIP</span>
+            </button>
+
+            {/* Toggle Right Results Drawer */}
+            <button
+              type="button"
+              onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)}
+              className={`p-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
+                isRightSidebarOpen
+                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+              title={isRightSidebarOpen ? 'Collapse Results' : 'Expand Results'}
+            >
+              <Layers className="w-3.5 h-3.5 text-[#E05D26]" />
+              <span className="hidden md:inline">Panels</span>
+            </button>
+          </div>
+
           <ImageCanvas
             image={image}
             settings={settings}
@@ -933,30 +1165,32 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         </div>
 
         {/* Right Column: Generated Panels & Inspector */}
-        <div
-          className={`w-full lg:w-80 xl:w-96 shrink-0 h-full border-l border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#0D1117] transition-colors ${
-            mobileTab === 'results' ? 'block absolute inset-0 z-30 bg-white dark:bg-[#0D1117]' : 'hidden lg:block'
-          } ${agentHighlight === 'results' ? 'ring-2 ring-blue-500 shadow-lg' : ''}`}
-        >
-          <PanelResults
-            panels={generatedPanels}
-            sourceImage={image}
-            selectedPanelId={selectedPanelId}
-            isGenerating={isGenerating}
-            batchCount={images.length}
-            onBatchDownloadZip={handleBatchExportZip}
-            onSelectPanel={(id) => setSelectedPanelId(id)}
-            onDownloadSingle={handleDownloadSingle}
-            onDownloadAll={handleDownloadAll}
-            onDownloadZip={handleDownloadZip}
-            onDownloadPdf={handleOpenPdfModal}
-            onOpenVideo={() => setIsVideoDrawerOpen(true)}
-            onReorderPanels={(reordered) => setGeneratedPanels(reordered)}
-            onRenamePanel={handleRenamePanel}
-            onGenerate={handleGeneratePanels}
-            onCloseMobile={() => setMobileTab('canvas')}
-          />
-        </div>
+        {isRightSidebarOpen && (
+          <div
+            className={`w-full lg:w-80 xl:w-96 shrink-0 h-full border-l border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#0D1117] transition-all ${
+              mobileTab === 'results' ? 'block absolute inset-0 z-30 bg-white dark:bg-[#0D1117]' : 'hidden lg:block'
+            }`}
+          >
+            <PanelResults
+              panels={generatedPanels}
+              sourceImage={image}
+              selectedPanelId={selectedPanelId}
+              isGenerating={isGenerating}
+              batchCount={images.length}
+              onBatchDownloadZip={handleBatchExportZip}
+              onSelectPanel={(id) => setSelectedPanelId(id)}
+              onDownloadSingle={handleDownloadSingle}
+              onDownloadAll={handleDownloadAll}
+              onDownloadZip={handleDownloadZip}
+              onDownloadPdf={handleOpenPdfModal}
+              onOpenVideo={() => setIsVideoDrawerOpen(true)}
+              onReorderPanels={(reordered) => setGeneratedPanels(reordered)}
+              onRenamePanel={handleRenamePanel}
+              onGenerate={handleGeneratePanels}
+              onCloseMobile={() => setMobileTab('canvas')}
+            />
+          </div>
+        )}
       </div>
 
       {/* PDF Export Modal */}
@@ -966,6 +1200,15 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         onExport={handleExportPdf}
         isExporting={isGenerating}
         panelCount={generatedPanels.length > 0 ? generatedPanels.length : currentSlices.length}
+      />
+
+      {/* Interactive Instagram Swipe Preview Modal */}
+      <SwipePreviewModal
+        isOpen={isSwipePreviewOpen}
+        onClose={() => setIsSwipePreviewOpen(false)}
+        panels={generatedPanels.length > 0 ? generatedPanels : currentSlices}
+        sourceImage={image}
+        onDownloadAll={handleDownloadZip}
       />
 
       {/* Video Storyboard Slideshow Drawer */}

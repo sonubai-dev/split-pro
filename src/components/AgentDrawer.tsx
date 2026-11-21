@@ -806,10 +806,10 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             </div>
 
             {/* Quick Setup 3: Claude Mobile & Remote SSE */}
-            <div className="p-4 rounded-xl border border-purple-200 dark:border-purple-900/60 bg-purple-50/20 dark:bg-purple-950/20 space-y-3">
+            <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/20 dark:bg-amber-950/20 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-md bg-purple-600 text-white flex items-center justify-center font-bold text-xs">
+                  <div className="w-7 h-7 rounded-md bg-[#E05D26] text-white flex items-center justify-center font-bold text-xs">
                     SSE
                   </div>
                   <div>
@@ -830,7 +830,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                       'SSE URL Copied'
                     )
                   }
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition-colors flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#E05D26] hover:bg-[#C94E1B] text-white transition-colors flex items-center gap-1.5"
                 >
                   {copiedType === 'SSE Endpoint URL' ? (
                     <Check className="w-3.5 h-3.5" />
@@ -1018,7 +1018,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             <div className="p-4 rounded-xl border border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#111827] space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Terminal className="w-5 h-5 text-purple-500" />
+                  <Terminal className="w-5 h-5 text-[#E05D26]" />
                   <div>
                     <h3 className="text-xs font-bold text-gray-900 dark:text-white">
                       Console / Playwright Script

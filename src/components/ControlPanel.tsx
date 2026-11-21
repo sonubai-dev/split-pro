@@ -979,7 +979,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             <label className="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold block">
               Output Quality & Resolution
             </label>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold border border-purple-500/20">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-[#E05D26] font-bold border border-amber-500/20">
               UP TO 8K
             </span>
           </div>
@@ -988,7 +988,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-purple-500" /> Resolution Mode
+                <Sparkles className="w-3.5 h-3.5 text-[#E05D26]" /> Resolution Mode
               </span>
               <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400">
                 {settings.enhanceTo8K || settings.resolutionMode === '8k'
@@ -1016,7 +1016,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 }
                 className={`py-2 px-2 rounded-md text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 ${
                   settings.enhanceTo8K || settings.resolutionMode === '8k'
-                    ? 'bg-purple-600 text-white shadow-md shadow-purple-900/30 ring-1 ring-purple-400'
+                    ? 'bg-[#E05D26] text-white shadow-xs ring-1 ring-amber-500'
                     : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#1F2937]'
                 }`}
                 title="Scale image up to 8K Ultra-HD (7680px)"
@@ -1108,7 +1108,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onClick={() => onUpdateSettings({ upscaleTarget: 'panel' })}
                   className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
                     (settings.upscaleTarget || 'panel') === 'panel'
-                      ? 'bg-purple-600 text-white font-bold'
+                      ? 'bg-[#E05D26] text-white font-bold'
                       : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                   }`}
                   title="Upscale each individual split panel up to 8K (recommended for storyboards)"
@@ -1120,7 +1120,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   onClick={() => onUpdateSettings({ upscaleTarget: 'canvas' })}
                   className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
                     settings.upscaleTarget === 'canvas'
-                      ? 'bg-purple-600 text-white font-bold'
+                      ? 'bg-[#E05D26] text-white font-bold'
                       : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
                   }`}
                   title="Upscale full source canvas before slicing"
@@ -1131,12 +1131,12 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             </div>
 
             {/* Informational callout for active resolution */}
-            <div className="p-2.5 rounded-md text-[11px] leading-relaxed border transition-colors bg-purple-500/5 dark:bg-purple-500/10 border-purple-500/20 text-gray-700 dark:text-gray-300">
+            <div className="p-2.5 rounded-md text-[11px] leading-relaxed border transition-colors bg-amber-500/5 dark:bg-amber-500/10 border-amber-500/20 text-gray-700 dark:text-gray-300">
               {settings.enhanceTo8K || settings.resolutionMode === '8k' ? (
                 <div className="flex items-start gap-2">
-                  <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" />
+                  <Sparkles className="w-4 h-4 text-[#E05D26] shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold text-purple-700 dark:text-purple-300 block">
+                    <span className="font-bold text-[#E05D26] block">
                       8K Ultra-HD Active {settings.upscaleTarget !== 'canvas' ? '(Per Split Image)' : '(Full Sheet)'}
                     </span>
                     {settings.upscaleTarget !== 'canvas'
@@ -1175,9 +1175,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             <div className="pt-3 border-t border-gray-200 dark:border-[#374151] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-purple-500" /> Sharpness & Clarity
+                  <Zap className="w-3.5 h-3.5 text-[#E05D26]" /> Sharpness & Clarity
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold border border-purple-500/20 uppercase">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-[#E05D26] font-bold border border-amber-500/20 uppercase">
                   {settings.sharpnessBoost === false || settings.sharpnessLevel === 'off'
                     ? 'Off'
                     : settings.sharpnessLevel === 'studio8k'
@@ -1220,7 +1220,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                       }}
                       className={`py-1.5 px-1 rounded text-[11px] font-medium transition-all text-center flex flex-col items-center justify-center ${
                         isActive
-                          ? 'bg-purple-600 text-white font-bold shadow-sm ring-1 ring-purple-400'
+                          ? 'bg-[#E05D26] text-white font-bold shadow-xs ring-1 ring-amber-500'
                           : 'bg-white dark:bg-[#111827] border border-gray-200 dark:border-[#374151] text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-[#1F2937]'
                       }`}
                     >
@@ -1237,7 +1237,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   type="checkbox"
                   checked={settings.storyboardEnhance !== false}
                   onChange={(e) => onUpdateSettings({ storyboardEnhance: e.target.checked })}
-                  className="rounded border-gray-300 dark:border-[#374151] text-purple-600 focus:ring-0 cursor-pointer"
+                  className="rounded border-gray-300 dark:border-[#374151] text-[#E05D26] focus:ring-0 cursor-pointer"
                 />
                 <span className="flex-1">
                   <strong>Storyboard & Manga Crisp Engine</strong> <span className="text-gray-400 text-[11px]">(reinforces pencil/ink lines & anti-halo protection)</span>
@@ -1250,7 +1250,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   type="checkbox"
                   checked={settings.progressiveUpscale !== false}
                   onChange={(e) => onUpdateSettings({ progressiveUpscale: e.target.checked })}
-                  className="rounded border-gray-300 dark:border-[#374151] text-purple-600 focus:ring-0 cursor-pointer"
+                  className="rounded border-gray-300 dark:border-[#374151] text-[#E05D26] focus:ring-0 cursor-pointer"
                 />
                 <span className="flex-1">
                   <strong>Progressive Multi-Octave Upscaling</strong> <span className="text-gray-400 text-[11px]">(eliminates blur when scaling to 8K)</span>
@@ -1263,7 +1263,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   type="checkbox"
                   checked={settings.clarityBoost !== false}
                   onChange={(e) => onUpdateSettings({ clarityBoost: e.target.checked })}
-                  className="rounded border-gray-300 dark:border-[#374151] text-purple-600 focus:ring-0 cursor-pointer"
+                  className="rounded border-gray-300 dark:border-[#374151] text-[#E05D26] focus:ring-0 cursor-pointer"
                 />
                 <span className="flex-1">
                   <strong>Micro-Contrast Clarity</strong> <span className="text-gray-400 text-[11px]">(removes haze & sharpens textures)</span>
@@ -1272,7 +1272,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
               {/* Active Sharpness & Clarity status notice */}
               {(settings.sharpnessBoost !== false && settings.sharpnessLevel !== 'off') && (
-                <div className="p-2 rounded bg-purple-500/5 dark:bg-purple-500/10 border border-purple-500/20 text-[11px] text-purple-900 dark:text-purple-200 leading-snug">
+                <div className="p-2 rounded bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-900 dark:text-amber-200 leading-snug">
                   ✨ <strong>Razor-Sharp Storyboard Output Active:</strong> Slices will be rendered with multi-octave upscaling, contour edge locking, and anti-halo protection to ensure sharp, crisp, high-quality images.
                 </div>
               )}
@@ -1437,7 +1437,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               mult = maxDim < 7680 ? 7680 / maxDim : 1.0;
               label = maxDim < 7680 ? `8K Enhanced (${mult.toFixed(1)}×)` : 'Native 8K+ Lossless';
               badgeColor =
-                'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800/40';
+                'text-[#E05D26] bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/40';
             } else if (settings.enhanceTo4K || settings.resolutionMode === '4k') {
               mult = maxDim < 3840 ? 3840 / maxDim : 1.0;
               label = maxDim < 3840 ? `4K Enhanced (${mult.toFixed(1)}×)` : 'Native 4K+ Lossless';

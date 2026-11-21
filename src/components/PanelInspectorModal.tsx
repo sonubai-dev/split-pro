@@ -82,7 +82,7 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
         {/* Top Header */}
         <div className="px-4 py-3 border-b border-[#1F2937] flex items-center justify-between gap-3 bg-[#111827]/90 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-purple-600/20 border border-purple-500/40 text-purple-400 flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/40 text-[#E05D26] flex items-center justify-center shrink-0">
               <Zap className="w-4 h-4 text-amber-300" />
             </div>
             <div className="min-w-0">
@@ -93,7 +93,7 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
                     is8K
-                      ? 'bg-purple-900/50 text-purple-300 border-purple-500/50'
+                      ? 'bg-amber-950/60 text-amber-300 border-amber-500/50'
                       : is4K
                       ? 'bg-amber-900/50 text-amber-300 border-amber-500/50'
                       : 'bg-blue-900/50 text-blue-300 border-blue-500/50'
@@ -123,7 +123,7 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
             <button
               type="button"
               onClick={() => onDownload(panel)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs shadow-md transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white font-semibold text-xs shadow-md transition-all active:scale-95"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download 8K</span>
@@ -173,7 +173,7 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
           </div>
 
           {/* Quality verification status */}
-          <div className="flex items-center gap-2 text-xs text-purple-300">
+          <div className="flex items-center gap-2 text-xs text-amber-300">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             <span>Studio 8K Anti-Halo Edge Engine: Razor-sharp contours & crystal-clear line art</span>
           </div>
@@ -235,7 +235,7 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
           <div className="flex items-center gap-3">
             <span>FORMAT: <strong className="text-gray-200 uppercase">{panel.format}</strong></span>
             <span>•</span>
-            <span>SHARPNESS: <strong className="text-purple-400">STUDIO 8K MASTER</strong></span>
+            <span>SHARPNESS: <strong className="text-[#E05D26]">STUDIO 8K MASTER</strong></span>
             <span>•</span>
             <span>QUALITY: <strong className="text-emerald-400">100% LOSSLESS</strong></span>
           </div>

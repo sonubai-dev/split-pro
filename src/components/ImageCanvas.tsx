@@ -420,7 +420,7 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
             {Boolean(settings.enhanceTo8K || settings.resolutionMode === '8k') && (
               <>
                 <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 dark:text-purple-400 font-bold border border-purple-500/20 text-[10px]">
+                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-[#E05D26] font-bold border border-amber-500/20 text-[10px]">
                   8K ULTRA
                 </span>
               </>
