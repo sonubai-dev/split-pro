@@ -310,7 +310,7 @@ export interface AdminManagedUser {
   uid: string;
   email: string;
   displayName: string;
-  role: 'super_admin' | 'admin' | 'pro' | 'user';
+  role: 'super_admin' | 'admin' | 'pro' | 'user' | 'free_user' | 'pro_creator';
   status: 'active' | 'suspended';
   createdAt: string;
   lastLoginAt: string;
@@ -387,7 +387,7 @@ let managedTokens: ManagedToken[] = [
 // =========================================================================
 // Input validation helpers
 // =========================================================================
-const VALID_ROLES = new Set(['super_admin', 'admin', 'pro', 'user']);
+const VALID_ROLES = new Set(['super_admin', 'admin', 'pro', 'user', 'free_user', 'pro_creator']);
 const VALID_STATUSES = new Set(['active', 'suspended']);
 
 function validateRole(role: unknown): role is AdminManagedUser['role'] {
@@ -547,6 +547,30 @@ app.get('/api/v1/admin/users', adminAuthMiddleware, (_req: Request, res: Respons
   res.json({ success: true, users: managedUsers });
 });
 
+app.post('/api/v1/admin/users/sync', adminAuthMiddleware, (req: Request, res: Response) => {
+  const { users } = req.body || {};
+  if (Array.isArray(users)) {
+    users.forEach((u) => {
+      const idx = managedUsers.findIndex((mu) => mu.uid === u.uid);
+      if (idx !== -1) {
+        managedUsers[idx] = { ...managedUsers[idx], ...u };
+      } else {
+        managedUsers.push({
+          uid: u.uid,
+          email: u.email || `user_${u.uid.slice(0, 8)}@vistaro.io`,
+          displayName: u.displayName || 'Creator',
+          role: u.role || 'free_user',
+          status: u.status || 'active',
+          totalExports: u.totalExports || 0,
+          createdAt: u.createdAt || new Date().toISOString(),
+          lastLoginAt: u.lastLoginAt || new Date().toISOString(),
+        });
+      }
+    });
+  }
+  res.json({ success: true, count: managedUsers.length, users: managedUsers });
+});
+
 app.post('/api/v1/admin/users/:uid/role', adminAuthMiddleware, (req: Request, res: Response) => {
   const { uid } = req.params;
   const { role } = req.body || {};
@@ -560,12 +584,22 @@ app.post('/api/v1/admin/users/:uid/role', adminAuthMiddleware, (req: Request, re
     return;
   }
 
-  const user = managedUsers.find((u) => u.uid === uid);
+  let user = managedUsers.find((u) => u.uid === uid);
   if (!user) {
-    res.status(404).json({ success: false, error: 'User not found' });
-    return;
+    user = {
+      uid,
+      email: (req.body && req.body.email) || `user_${uid.slice(0, 8)}@vistaro.io`,
+      displayName: (req.body && req.body.displayName) || 'Creator',
+      role,
+      status: 'active',
+      totalExports: 0,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+    };
+    managedUsers.push(user);
+  } else {
+    user.role = role;
   }
-  user.role = role;
   res.json({ success: true, message: `User role updated to ${role}`, user });
 });
 
@@ -582,12 +616,22 @@ app.post('/api/v1/admin/users/:uid/status', adminAuthMiddleware, (req: Request, 
     return;
   }
 
-  const user = managedUsers.find((u) => u.uid === uid);
+  let user = managedUsers.find((u) => u.uid === uid);
   if (!user) {
-    res.status(404).json({ success: false, error: 'User not found' });
-    return;
+    user = {
+      uid,
+      email: (req.body && req.body.email) || `user_${uid.slice(0, 8)}@vistaro.io`,
+      displayName: (req.body && req.body.displayName) || 'Creator',
+      role: 'free_user',
+      status,
+      totalExports: 0,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+    };
+    managedUsers.push(user);
+  } else {
+    user.status = status;
   }
-  user.status = status;
   res.json({ success: true, message: `User status set to ${user.status}`, user });
 });
 

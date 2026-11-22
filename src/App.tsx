@@ -46,10 +46,11 @@ import { useAuth } from './hooks/useAuth';
 import { useImageLoader } from './hooks/useImageLoader';
 import { useEditorHistory, DEFAULT_SETTINGS } from './hooks/useEditorHistory';
 import { useToast } from './hooks/useToast';
-import { useRecentExports } from './hooks/useRecentExports';
+import { useRecentExports, RecentExport } from './hooks/useRecentExports';
 import { ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
 import { createAndDownloadBatchZip } from './lib/exportUtils';
+import { incrementUserExportCount, saveExportMetadata } from './lib/firebase';
 import {
   connectAgentBridge,
   disconnectAgentBridge,
@@ -86,12 +87,24 @@ export default function App() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const {
     user,
+    userProfile,
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
     resetPassword: authResetPassword,
     logOut,
   } = useAuth();
+
+  // Studio Auth Gate & Intent Preservation state
+  interface PendingStudioIntent {
+    view: 'slicer' | 'video' | 'dashboard';
+    file?: File;
+    files?: File[];
+    sampleUrl?: string;
+    sampleName?: string;
+  }
+  const [pendingIntent, setPendingIntent] = useState<PendingStudioIntent | null>(null);
+  const [authGatePrompt, setAuthGatePrompt] = useState<string | null>(null);
 
   // Modal states
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -101,6 +114,32 @@ export default function App() {
   
   // View routing: 'home' | 'dashboard' | 'slicer' | 'video'
   const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'slicer' | 'video'>('home');
+
+  // Enforce Studio Auth Gate before accessing creative workspaces
+  const requireAuth = useCallback(
+    (targetView: 'slicer' | 'video' | 'dashboard', intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
+      if (userProfile?.status === 'suspended') {
+        addToast(
+          'Account Suspended',
+          'Your account has been suspended by an administrator. Studio access and exports are restricted.',
+          'error'
+        );
+        return false;
+      }
+      if (!user) {
+        setPendingIntent({ view: targetView, ...intentData });
+        setAuthGatePrompt(
+          targetView === 'video'
+            ? 'Sign in or create a free account to enter Motion Video Studio and export high-fps MP4 video.'
+            : 'Sign in or create a free account to enter Precision Slicer Studio and export 8K Ultra-HD panels.'
+        );
+        setIsAuthOpen(true);
+        return false;
+      }
+      return true;
+    },
+    [user, userProfile, addToast]
+  );
   
   // Agent Access layer state
   const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
@@ -185,6 +224,48 @@ export default function App() {
       addToast('Upload Failed', error, 'error');
     }
   }, [error, addToast]);
+
+  // Intent preservation: automatically navigate and resume workflow after login
+  useEffect(() => {
+    if (user && pendingIntent) {
+      if (userProfile?.status === 'suspended') {
+        addToast('Account Suspended', 'Access is restricted for suspended accounts.', 'error');
+        setPendingIntent(null);
+        setAuthGatePrompt(null);
+        return;
+      }
+
+      if (pendingIntent.files && pendingIntent.files.length > 0) {
+        loadImagesFromFiles(pendingIntent.files);
+      } else if (pendingIntent.file) {
+        loadImageFromFile(pendingIntent.file);
+      } else if (pendingIntent.sampleUrl) {
+        loadImageFromUrl(pendingIntent.sampleUrl, pendingIntent.sampleName || 'sample.jpg');
+      }
+
+      setCurrentView(pendingIntent.view);
+      setPendingIntent(null);
+      setAuthGatePrompt(null);
+      addToast('Welcome to Vistaro Studio', 'Your session is authenticated and workspace is ready.', 'success');
+    }
+  }, [user, userProfile, pendingIntent, loadImagesFromFiles, loadImageFromFile, loadImageFromUrl, addToast]);
+
+  // Central export completion handler: updates local history, increments Firestore customer metrics, and logs export metadata
+  const handleExportSuccess = useCallback(
+    (info: Omit<RecentExport, 'id' | 'timestamp'>) => {
+      addRecentExport(info);
+      if (user?.uid) {
+        incrementUserExportCount(user.uid);
+        saveExportMetadata(user.uid, {
+          filename: info.filename,
+          sliceCount: info.count,
+          format: info.mode === 'video' ? 'mp4' : (settings.outputFormat || 'png'),
+          resolution: info.resolution || '8k',
+        });
+      }
+    },
+    [user, addRecentExport, settings.outputFormat]
+  );
 
   // Global Clipboard paste handler
   useEffect(() => {
@@ -330,7 +411,7 @@ export default function App() {
         `Successfully saved ${totalSlices} slices from ${totalImages} images into "${zipName}".`,
         'success'
       );
-      addRecentExport({
+      handleExportSuccess({
         filename: zipName,
         count: totalSlices,
         resolution: resLabel,
@@ -568,15 +649,31 @@ export default function App() {
         isAgentPaused={isAgentPaused}
         hasImage={!!image}
         batchCount={images.length}
-        onNewImage={handleTriggerUpload}
+        onNewImage={() => {
+          if (requireAuth('slicer')) handleTriggerUpload();
+        }}
         onDownloadAllZip={handleBatchExportZip}
         isExporting={isExporting}
         hasPanels={false}
         onGoHome={() => setCurrentView('home')}
         currentView={currentView}
-        onNavigate={(v) => setCurrentView(v)}
-        user={user}
-        onOpenAuth={() => setIsAuthOpen(true)}
+        onNavigate={(v) => {
+          if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+            if (requireAuth(v)) setCurrentView(v);
+          } else {
+            setCurrentView(v);
+          }
+        }}
+        user={user ? Object.assign(Object.create(Object.getPrototypeOf(user)), user, {
+          role: userProfile?.role,
+          status: userProfile?.status,
+          totalExports: userProfile?.totalExports,
+          isAdmin: userProfile?.isAdmin,
+        }) : null}
+        onOpenAuth={() => {
+          setAuthGatePrompt(null);
+          setIsAuthOpen(true);
+        }}
         onSignOut={logOut}
         onOpenAdminPanel={() => setIsAdminModalOpen(true)}
       />
@@ -586,45 +683,79 @@ export default function App() {
         <Suspense fallback={<ViewLoadingFallback />}>
           {currentView === 'home' && (
             <LandingPage
-              onGetStarted={() => setCurrentView('dashboard')}
-              onOpenSlicer={() => setCurrentView('slicer')}
-              onOpenVideoStudio={() => setCurrentView('video')}
+              onGetStarted={() => {
+                if (requireAuth('dashboard')) setCurrentView('dashboard');
+              }}
+              onOpenSlicer={() => {
+                if (requireAuth('slicer')) setCurrentView('slicer');
+              }}
+              onOpenVideoStudio={() => {
+                if (requireAuth('video')) setCurrentView('video');
+              }}
               onImageSelected={(file) => {
-                loadImageFromFile(file);
-                setCurrentView('slicer');
+                if (requireAuth('slicer', { file })) {
+                  loadImageFromFile(file);
+                  setCurrentView('slicer');
+                }
               }}
               onImagesSelected={(files) => {
-                loadImagesFromFiles(files);
-                setCurrentView('slicer');
+                if (requireAuth('slicer', { files })) {
+                  loadImagesFromFiles(files);
+                  setCurrentView('slicer');
+                }
               }}
               onSampleSelected={(url, name) => {
-                loadImageFromUrl(url, name || 'sample_image.jpg');
-                setCurrentView('slicer');
+                if (requireAuth('slicer', { sampleUrl: url, sampleName: name })) {
+                  loadImageFromUrl(url, name || 'sample_image.jpg');
+                  setCurrentView('slicer');
+                }
               }}
-              onNavigate={(v) => setCurrentView(v)}
+              onNavigate={(v) => {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+                  if (requireAuth(v)) setCurrentView(v);
+                } else {
+                  setCurrentView(v);
+                }
+              }}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
             />
           )}
 
           {currentView === 'dashboard' && (
             <Dashboard
-              onOpenSlicer={() => setCurrentView('slicer')}
-              onOpenVideoStudio={() => setCurrentView('video')}
+              onOpenSlicer={() => {
+                if (requireAuth('slicer')) setCurrentView('slicer');
+              }}
+              onOpenVideoStudio={() => {
+                if (requireAuth('video')) setCurrentView('video');
+              }}
               onImageSelected={(file) => {
-                loadImageFromFile(file);
-                setCurrentView('slicer');
+                if (requireAuth('slicer', { file })) {
+                  loadImageFromFile(file);
+                  setCurrentView('slicer');
+                }
               }}
               onImagesSelected={(files) => {
-                loadImagesFromFiles(files);
-                setCurrentView('slicer');
+                if (requireAuth('slicer', { files })) {
+                  loadImagesFromFiles(files);
+                  setCurrentView('slicer');
+                }
               }}
               onSampleSelected={(url, name) => {
-                loadImageFromUrl(url, name || 'sample_image.jpg');
-                setCurrentView('slicer');
+                if (requireAuth('slicer', { sampleUrl: url, sampleName: name })) {
+                  loadImageFromUrl(url, name || 'sample_image.jpg');
+                  setCurrentView('slicer');
+                }
               }}
               recentExports={recentExports}
               onClearRecentExports={clearRecentExports}
-              onNavigate={(v) => setCurrentView(v)}
+              onNavigate={(v) => {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+                  if (requireAuth(v)) setCurrentView(v);
+                } else {
+                  setCurrentView(v);
+                }
+              }}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
             />
           )}
@@ -632,17 +763,24 @@ export default function App() {
           {currentView === 'video' && (
             <MotionVideoStudio
               onBackToDashboard={() => setCurrentView('dashboard')}
-              onNavigate={(v) => setCurrentView(v)}
+              onNavigate={(v) => {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+                  if (requireAuth(v)) setCurrentView(v);
+                } else {
+                  setCurrentView(v);
+                }
+              }}
               existingPanels={workspaceBridgeRef.current?.getPanels?.() || []}
               onToast={addToast}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
+              onExportSuccess={handleExportSuccess}
             />
           )}
 
           {currentView === 'slicer' && (
             !image ? (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-xl mx-auto space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center mx-auto shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-[#E05D26]/10 text-[#E05D26] flex items-center justify-center mx-auto shadow-sm">
                   <Scissors className="w-7 h-7" />
                 </div>
                 <div>
@@ -656,8 +794,10 @@ export default function App() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleTriggerUpload}
-                    className="px-5 py-2.5 text-xs font-semibold rounded-xl text-white bg-violet-600 hover:bg-violet-500 shadow-md transition-all cursor-pointer flex items-center gap-2"
+                    onClick={() => {
+                      if (requireAuth('slicer')) handleTriggerUpload();
+                    }}
+                    className="px-5 py-2.5 text-xs font-semibold rounded-xl text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-md transition-all cursor-pointer flex items-center gap-2"
                   >
                     <PlusCircle className="w-4 h-4" />
                     <span>Choose Image File</span>
@@ -692,7 +832,7 @@ export default function App() {
                 onReplaceImage={handleTriggerUpload}
                 onRemoveImage={clearImage}
                 onToast={addToast}
-                onExportSuccess={addRecentExport}
+                onExportSuccess={handleExportSuccess}
                 progress={progress}
                 setProgress={setProgress}
                 onBatchExportZip={handleBatchExportZip}
@@ -735,7 +875,11 @@ export default function App() {
         {/* Firebase Authentication Modal */}
         <AuthModal
           isOpen={isAuthOpen}
-          onClose={() => setIsAuthOpen(false)}
+          onClose={() => {
+            setIsAuthOpen(false);
+            setAuthGatePrompt(null);
+          }}
+          promptMessage={authGatePrompt}
           onSignInGoogle={signInWithGoogle}
           onSignInEmail={signInWithEmail}
           onSignUpEmail={signUpWithEmail}
@@ -747,7 +891,17 @@ export default function App() {
         <AdminPanelModal
           isOpen={isAdminModalOpen}
           onClose={() => setIsAdminModalOpen(false)}
-          currentUser={user}
+          currentUser={
+            user
+              ? {
+                  ...user,
+                  role: userProfile?.role,
+                  status: userProfile?.status,
+                  totalExports: userProfile?.totalExports,
+                  isAdmin: userProfile?.isAdmin,
+                }
+              : null
+          }
           onSignInEmail={signInWithEmail}
           onSignOut={logOut}
           onToast={addToast}

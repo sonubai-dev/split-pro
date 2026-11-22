@@ -23,6 +23,8 @@ import {
   limit,
   deleteDoc,
   serverTimestamp,
+  increment,
+  updateDoc,
 } from 'firebase/firestore';
 
 // Client-side Firebase configuration loaded exclusively from secure environment variables
@@ -69,21 +71,78 @@ export async function syncUserProfile(user: User) {
     const userRef = doc(db, 'users', user.uid);
     const existing = await getDoc(userRef);
     const isAdmin = isUserSuperAdmin(user);
+    const isNew = !existing.exists();
+    const existingData = existing.exists() ? existing.data() : null;
+
+    // Build payload matching strict firestore.rules isValidUser whitelist:
+    // ['uid', 'email', 'displayName', 'photoURL', 'role', 'status', 'totalExports', 'lastLoginAt', 'lastActiveAt', 'createdAt']
     const payload: Record<string, any> = {
       uid: user.uid,
       email: user.email || '',
       displayName: user.displayName || (isAdmin ? 'Super Admin' : 'Creator'),
       photoURL: user.photoURL || '',
       lastLoginAt: serverTimestamp(),
-      role: isAdmin ? 'super_admin' : (existing.exists() ? existing.data()?.role || 'user' : 'user'),
-      isAdmin,
+      lastActiveAt: serverTimestamp(),
+      role: isAdmin ? 'super_admin' : (existingData?.role || 'free_user'),
+      status: existingData?.status || 'active',
+      totalExports: typeof existingData?.totalExports === 'number' ? existingData.totalExports : 0,
     };
-    if (!existing.exists()) {
+
+    if (isNew) {
       payload.createdAt = serverTimestamp();
     }
+
     await setDoc(userRef, payload, { merge: true });
   } catch (err) {
     console.warn('Could not sync user profile to Firestore:', err);
+  }
+}
+
+/**
+ * Increment the user's total exports count atomically and update lastActiveAt
+ */
+export async function incrementUserExportCount(userId: string): Promise<void> {
+  if (!userId) return;
+  try {
+    const userRef = doc(db, 'users', userId);
+    await setDoc(
+      userRef,
+      {
+        totalExports: increment(1),
+        lastActiveAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('Could not increment user export count in Firestore:', err);
+  }
+}
+
+/**
+ * Update user role in Firestore (Admin operation)
+ */
+export async function updateUserRoleInFirestore(uid: string, role: string): Promise<void> {
+  if (!uid) return;
+  try {
+    const userRef = doc(db, 'users', uid);
+    await setDoc(userRef, { role, lastActiveAt: serverTimestamp() }, { merge: true });
+  } catch (err) {
+    console.warn('Could not update user role in Firestore:', err);
+    throw err;
+  }
+}
+
+/**
+ * Update user status in Firestore (Admin operation e.g. active / suspended)
+ */
+export async function updateUserStatusInFirestore(uid: string, status: string): Promise<void> {
+  if (!uid) return;
+  try {
+    const userRef = doc(db, 'users', uid);
+    await setDoc(userRef, { status, lastActiveAt: serverTimestamp() }, { merge: true });
+  } catch (err) {
+    console.warn('Could not update user status in Firestore:', err);
+    throw err;
   }
 }
 

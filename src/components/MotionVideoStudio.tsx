@@ -73,6 +73,7 @@ interface MotionVideoStudioProps {
   existingPanels?: PanelSlice[];
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onOpenAdminPanel?: () => void;
+  onExportSuccess?: (info: { filename: string; count: number; mode?: string; resolution?: string }) => void;
 }
 
 export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
@@ -81,6 +82,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   existingPanels = [],
   onToast,
   onOpenAdminPanel,
+  onExportSuccess,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -404,6 +406,14 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
       // Trigger user gesture download
       downloadBlob(result.blob, result.filename);
+
+      onExportSuccess?.({
+        filename: result.filename,
+        count: activeSlides.length,
+        mode: 'video',
+        resolution: `${settings.resolution} (${settings.aspectRatio})`,
+      });
+
       return result;
     } catch (err: any) {
       setIsRendering(false);
@@ -434,7 +444,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           </button>
           <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-violet-600 text-white flex items-center justify-center font-bold text-xs">
+            <div className="w-6 h-6 rounded bg-[#E05D26] text-white flex items-center justify-center font-bold text-xs">
               <Film className="w-3.5 h-3.5" />
             </div>
             <h1 className="text-sm font-bold text-slate-900 dark:text-white">
@@ -448,7 +458,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <button
               type="button"
               onClick={handleImportSlices}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg text-violet-700 dark:text-violet-300 bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-900/50 border border-violet-200 dark:border-violet-800/60 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg text-[#E05D26] dark:text-[#E05D26] bg-[#E05D26]/10 hover:bg-[#E05D26]/20 border border-[#E05D26]/30 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Import Sliced Panels ({existingPanels.length})</span>
@@ -468,7 +478,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             type="button"
             onClick={handleStartRender}
             disabled={isRendering || activeSlides.length === 0}
-            className="px-4 py-1.5 text-xs font-semibold rounded-lg text-white bg-violet-600 hover:bg-violet-500 shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="px-4 py-1.5 text-xs font-semibold rounded-lg text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{isRendering ? 'Rendering...' : 'Export MP4 Video'}</span>
@@ -499,7 +509,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-violet-600" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E05D26]" />
               <span className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
                 CANVAS PREVIEW ({settings.aspectRatio} · {settings.resolution})
               </span>
@@ -527,7 +537,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-violet-600 text-white cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white cursor-pointer"
                 >
                   Upload Images / Clips
                 </button>
@@ -547,7 +557,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 setIsPlaying(false);
                 setCurrentTimeSec(parseFloat(e.target.value));
               }}
-              className="w-full accent-violet-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
+              className="w-full accent-[#E05D26] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
             />
 
             <div className="flex items-center justify-between text-xs font-mono">
@@ -556,7 +566,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   type="button"
                   onClick={() => setIsPlaying(!isPlaying)}
                   disabled={activeSlides.length === 0}
-                  className="w-8 h-8 rounded-lg bg-violet-600 hover:bg-violet-500 text-white flex items-center justify-center cursor-pointer disabled:opacity-50"
+                  className="w-8 h-8 rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white flex items-center justify-center cursor-pointer disabled:opacity-50"
                 >
                   {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
                 </button>
@@ -585,7 +595,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               <span className="font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
                 VIDEO CONFIGURATION
               </span>
-              <span className="text-[10px] font-mono text-violet-600 dark:text-violet-400">
+              <span className="text-[10px] font-mono text-[#E05D26] dark:text-[#E05D26]">
                 {settings.aspectRatio} · {settings.resolution}
               </span>
             </div>
@@ -605,7 +615,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onClick={() => setSettings((prev) => ({ ...prev, aspectRatio: ar.id as any }))}
                     className={`py-1.5 px-2 rounded-lg font-medium transition-all cursor-pointer ${
                       settings.aspectRatio === ar.id
-                        ? 'bg-violet-600 text-white font-bold shadow-xs'
+                        ? 'bg-[#E05D26] text-white font-bold shadow-xs'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
@@ -675,7 +685,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 onChange={(e) =>
                   setSettings((prev) => ({ ...prev, durationPerSlide: parseFloat(e.target.value) }))
                 }
-                className="w-full accent-violet-600 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
+                className="w-full accent-[#E05D26] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
               />
             </div>
 
@@ -690,7 +700,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onClick={() => setSettings((prev) => ({ ...prev, transition: tr }))}
                     className={`py-1 px-1 rounded-md capitalize font-medium cursor-pointer ${
                       settings.transition === tr
-                        ? 'bg-violet-600 text-white font-bold'
+                        ? 'bg-[#E05D26] text-white font-bold'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -704,7 +714,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <Music className="w-3.5 h-3.5 text-violet-500" />
+                  <Music className="w-3.5 h-3.5 text-[#E05D26]" />
                   <span className="text-slate-700 dark:text-slate-300 font-medium">Audio Soundtrack:</span>
                 </div>
                 {settings.audio ? (
@@ -719,7 +729,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => audioInputRef.current?.click()}
-                    className="text-violet-600 dark:text-violet-400 hover:underline font-semibold cursor-pointer"
+                    className="text-[#E05D26] hover:underline font-semibold cursor-pointer"
                   >
                     + Add Audio
                   </button>
@@ -742,7 +752,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="text-violet-600 dark:text-violet-400 hover:underline cursor-pointer font-semibold"
+                className="text-[#E05D26] hover:underline cursor-pointer font-semibold"
               >
                 + Add Slide
               </button>
@@ -756,7 +766,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   onClick={() => setSelectedSlideIndex(idx)}
                   className={`w-20 shrink-0 aspect-[9/16] rounded-lg overflow-hidden border-2 relative cursor-pointer transition-all ${
                     selectedSlideIndex === idx
-                      ? 'border-violet-600 shadow-md ring-2 ring-violet-500/20'
+                      ? 'border-[#E05D26] shadow-md ring-2 ring-[#E05D26]/20'
                       : s.included
                       ? 'border-slate-200 dark:border-slate-700 opacity-90'
                       : 'border-slate-200 dark:border-slate-800 opacity-40'
@@ -862,7 +872,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
       {isRendering && renderProgress && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl text-center space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 mx-auto flex items-center justify-center animate-spin">
+            <div className="w-12 h-12 rounded-xl bg-[#E05D26]/10 text-[#E05D26] mx-auto flex items-center justify-center animate-spin">
               <RefreshCw className="w-6 h-6" />
             </div>
 
@@ -878,7 +888,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <div className="space-y-1.5">
               <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className="h-full bg-violet-600 transition-all duration-150 rounded-full"
+                  className="h-full bg-[#E05D26] transition-all duration-150 rounded-full"
                   style={{ width: `${renderProgress.percentage}%` }}
                 />
               </div>

@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import {
   auth,
+  db,
+  isUserSuperAdmin,
   signInWithGoogle as fbSignInWithGoogle,
   signInWithEmail as fbSignInWithEmail,
   signUpWithEmail as fbSignUpWithEmail,
@@ -9,17 +12,82 @@ import {
   resetPassword as fbResetPassword,
 } from '../lib/firebase';
 
+export interface UserProfile {
+  uid: string;
+  email?: string;
+  displayName?: string;
+  photoURL?: string;
+  role: 'free_user' | 'pro_creator' | 'admin' | 'super_admin' | 'user' | 'pro';
+  status: 'active' | 'suspended';
+  totalExports: number;
+  lastLoginAt?: any;
+  lastActiveAt?: any;
+  createdAt?: any;
+  isAdmin?: boolean;
+}
+
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(
+    let profileUnsub: (() => void) | null = null;
+
+    const authUnsub = onAuthStateChanged(
       auth,
       (currentUser) => {
         setUser(currentUser);
         setLoading(false);
+
+        if (profileUnsub) {
+          profileUnsub();
+          profileUnsub = null;
+        }
+
+        if (currentUser) {
+          const userDocRef = doc(db, 'users', currentUser.uid);
+          profileUnsub = onSnapshot(
+            userDocRef,
+            (snap) => {
+              if (snap.exists()) {
+                const data = snap.data();
+                const isAdmin = isUserSuperAdmin(currentUser) || data.role === 'super_admin' || data.role === 'admin';
+                setUserProfile({
+                  uid: currentUser.uid,
+                  email: currentUser.email || '',
+                  displayName: data.displayName || currentUser.displayName || '',
+                  photoURL: data.photoURL || currentUser.photoURL || '',
+                  role: isAdmin ? 'super_admin' : (data.role || 'free_user'),
+                  status: data.status || 'active',
+                  totalExports: typeof data.totalExports === 'number' ? data.totalExports : 0,
+                  lastLoginAt: data.lastLoginAt,
+                  lastActiveAt: data.lastActiveAt,
+                  createdAt: data.createdAt,
+                  isAdmin,
+                });
+              } else {
+                const isAdmin = isUserSuperAdmin(currentUser);
+                setUserProfile({
+                  uid: currentUser.uid,
+                  email: currentUser.email || '',
+                  displayName: currentUser.displayName || '',
+                  photoURL: currentUser.photoURL || '',
+                  role: isAdmin ? 'super_admin' : 'free_user',
+                  status: 'active',
+                  totalExports: 0,
+                  isAdmin,
+                });
+              }
+            },
+            (err) => {
+              console.warn('Could not listen to user profile in Firestore:', err);
+            }
+          );
+        } else {
+          setUserProfile(null);
+        }
       },
       (err) => {
         console.error('Firebase Auth State Error:', err);
@@ -28,7 +96,10 @@ export function useAuth() {
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      authUnsub();
+      if (profileUnsub) profileUnsub();
+    };
   }, []);
 
   const signInWithGoogle = async () => {
@@ -86,6 +157,7 @@ export function useAuth() {
 
   return {
     user,
+    userProfile,
     loading,
     error,
     signInWithGoogle,

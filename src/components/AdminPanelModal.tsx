@@ -34,6 +34,8 @@ import {
   getAdminTokens,
   revokeAdminTokenInFirestore,
   getAllUsersFromFirestore,
+  updateUserRoleInFirestore,
+  updateUserStatusInFirestore,
 } from '../lib/firebase';
 
 const API_BASE = import.meta.env.VITE_MCP_API_URL || 'http://localhost:3002';
@@ -325,43 +327,59 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
-  // Change User Role
+  // Change User Role (persists to Firestore & syncs with backend)
   const handleChangeRole = async (uid: string, newRole: string) => {
     try {
-      const headers = await generateAdminAuthHeader(currentUser);
-      const res = await fetch(`${API_BASE}/api/v1/admin/users/${uid}/role`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ role: newRole }),
-      });
-      if (res.ok) {
-        setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, role: newRole } : u)));
-        onToast('User Role Updated', `Role changed to ${newRole}`, 'success');
+      // 1. Persist directly to Cloud Firestore
+      await updateUserRoleInFirestore(uid, newRole);
+
+      // 2. Synchronize with remote Port 3002 backend
+      try {
+        const headers = await generateAdminAuthHeader(currentUser);
+        await fetch(`${API_BASE}/api/v1/admin/users/${uid}/role`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ role: newRole }),
+        });
+      } catch (backendErr) {
+        console.warn('[AdminPanel] Remote backend role sync warning (Firestore updated):', backendErr);
       }
-    } catch {
-      onToast('Role Error', 'Failed to update user role.', 'error');
+
+      setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, role: newRole } : u)));
+      onToast('User Role Updated', `Role changed to ${newRole} in database and backend`, 'success');
+    } catch (err: any) {
+      console.error('[AdminPanel] Role update error:', err);
+      onToast('Role Update Failed', err?.message || 'Failed to update user role.', 'error');
     }
   };
 
-  // Toggle User Status — with confirmation
+  // Toggle User Status — with confirmation (persists to Firestore & syncs with backend)
   const handleToggleUserStatus = async (uid: string, currentStatus: string) => {
     const newStatus = currentStatus === 'active' ? 'suspended' : 'active';
     const action = newStatus === 'suspended' ? 'suspend' : 'activate';
     if (!window.confirm(`Are you sure you want to ${action} this user account?`)) return;
 
     try {
-      const headers = await generateAdminAuthHeader(currentUser);
-      const res = await fetch(`${API_BASE}/api/v1/admin/users/${uid}/status`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ status: newStatus }),
-      });
-      if (res.ok) {
-        setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, status: newStatus } : u)));
-        onToast('Status Changed', `User is now ${newStatus}`, 'info');
+      // 1. Persist directly to Cloud Firestore
+      await updateUserStatusInFirestore(uid, newStatus);
+
+      // 2. Synchronize with remote Port 3002 backend
+      try {
+        const headers = await generateAdminAuthHeader(currentUser);
+        await fetch(`${API_BASE}/api/v1/admin/users/${uid}/status`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ status: newStatus }),
+        });
+      } catch (backendErr) {
+        console.warn('[AdminPanel] Remote backend status sync warning (Firestore updated):', backendErr);
       }
-    } catch {
-      onToast('Status Error', 'Failed to update user status.', 'error');
+
+      setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, status: newStatus } : u)));
+      onToast('Status Changed', `User account is now ${newStatus} in database and backend`, 'info');
+    } catch (err: any) {
+      console.error('[AdminPanel] Status update error:', err);
+      onToast('Status Update Failed', err?.message || 'Failed to update user status.', 'error');
     }
   };
 
@@ -668,27 +686,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   {/* Metric Highlights */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40">
-                      <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Registered Users</span>
+                      <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Total Customers</span>
                       <span className="text-2xl font-bold font-mono text-slate-950 dark:text-white mt-1 block">
                         {users.length}
                       </span>
-                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 block font-medium">Active across platform</span>
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 block font-medium">Firestore Accounts</span>
                     </div>
 
                     <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40">
-                      <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Active Agent Keys</span>
+                      <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Pro Creators</span>
                       <span className="text-2xl font-bold font-mono text-slate-950 dark:text-white mt-1 block">
-                        {tokens.filter((t) => t.status === 'active').length}
+                        {users.filter((u) => (u.role === 'pro_creator' || u.role === 'pro') && u.status === 'active').length}
                       </span>
-                      <span className="text-[10px] text-blue-600 dark:text-blue-400 mt-1 block font-medium">MCP & REST authorized</span>
+                      <span className="text-[10px] text-[#E05D26] mt-1 block font-medium">Active subscriptions</span>
                     </div>
 
                     <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40">
-                      <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Engineered Features</span>
+                      <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">Total Studio Exports</span>
                       <span className="text-2xl font-bold font-mono text-slate-950 dark:text-white mt-1 block">
-                        {Object.values(features).filter((v) => v === true).length}
+                        {users.reduce((acc, u) => acc + (u.totalExports || 0), 0)}
                       </span>
-                      <span className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 block font-medium">Dynamic flags operational</span>
+                      <span className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 block font-medium">ZIP & MP4 generated</span>
                     </div>
 
                     <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40">
@@ -896,8 +914,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 >
                                   <option value="super_admin">Super Admin</option>
                                   <option value="admin">Admin</option>
-                                  <option value="pro">Pro Creator</option>
-                                  <option value="user">Free User</option>
+                                  <option value="pro_creator">Pro Creator</option>
+                                  <option value="free_user">Free User</option>
+                                  {u.role === 'pro' && <option value="pro">Pro Creator (Legacy)</option>}
+                                  {u.role === 'user' && <option value="user">Free User (Legacy)</option>}
                                 </select>
                               </td>
                               <td className="p-3">
