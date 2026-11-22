@@ -10,11 +10,15 @@ rules_version = '2';
 // Collection: users/{userId}
 // Document ID: Firebase Auth UID ({userId})
 // Fields:
-//   - uid: string (required, 1-128 chars, immutable) - Must match authenticated UID and path
+//   - uid: string (required, 1-128 chars, immutable) - Firebase Auth UID, must match path
 //   - email: string (optional, nullable, max 254 chars) - User's email address
 //   - displayName: string (optional, nullable, max 100 chars) - Profile display name
 //   - photoURL: string (optional, nullable, max 1000 chars) - Profile avatar URL (http/https)
+//   - role: string (optional, nullable, enum: 'free_user' | 'pro_creator' | 'admin' | 'super_admin')
+//   - status: string (optional, nullable, enum: 'active' | 'suspended')
+//   - totalExports: int (optional, nullable, >= 0) - Total number of exports completed
 //   - lastLoginAt: timestamp (optional, nullable) - Server timestamp of last login
+//   - lastActiveAt: timestamp (optional, nullable) - Server timestamp of last activity
 //   - createdAt: timestamp (optional, nullable, immutable on update) - Account registration timestamp
 //
 // Subcollection: users/{userId}/presets/{presetId}
@@ -36,8 +40,21 @@ rules_version = '2';
 //   - filename: string (required, 1-255 chars) - Name of exported archive or file
 //   - timestamp: timestamp (required, immutable on update) - Export generation timestamp
 //
-// Default Deny:
-//   - All other root collections, subcollections, or documents are strictly denied.
+// Collection: admin_tokens/{tokenId}
+// Document ID: Cryptographic token identifier
+// Fields:
+//   - token: string (required, 1-256 chars) - Token string
+//   - status: string (required, enum: 'active' | 'revoked') - Token lifecycle status
+//   - name: string (optional, max 100 chars) - Token descriptive name
+//   - userEmail: string (optional, max 254 chars) - Assigned user email
+//   - rateLimitPerMin: int (optional, 0-100000) - Rate limit constraint
+//   - createdAt: timestamp (optional)
+//   - updatedAt: timestamp (optional)
+//   - revokedAt: timestamp (optional)
+//
+// Collection: admin_config/{configId}
+// Document ID: Configuration identifier (e.g. 'features')
+// Fields: Arbitrary configuration attributes and feature flags, max 100 keys
 //
 // ===============================================================
 
@@ -56,6 +73,24 @@ service cloud.firestore {
     // Check if user owns the document/subcollection based on path userId
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the user has verified administrative claims in their Auth token
+    function hasAdminTokenClaim() {
+      return ('admin' in request.auth.token && request.auth.token.admin == true) ||
+             ('role' in request.auth.token && request.auth.token.role in ['admin', 'super_admin']);
+    }
+
+    // Check if the user profile document in Firestore designates admin authority
+    function isUserAdminDoc() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             'role' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'super_admin'];
+    }
+
+    // Comprehensive administrative check (Custom claims or verified admin document)
+    function isAdmin() {
+      return isAuthenticated() && (hasAdminTokenClaim() || isUserAdminDoc());
     }
 
     // Validate URL format (must begin with http:// or https://)
@@ -95,29 +130,77 @@ service cloud.firestore {
               (data.photoURL.size() == 0 || isValidUrl(data.photoURL)));
     }
 
+    // Validate optional role field for users document
+    function isValidOptionalRole(data) {
+      return !('role' in data) ||
+             data.role == null ||
+             (data.role is string &&
+              data.role in ['free_user', 'pro_creator', 'admin', 'super_admin']);
+    }
+
+    // Validate optional status field for users document
+    function isValidOptionalStatus(data) {
+      return !('status' in data) ||
+             data.status == null ||
+             (data.status is string &&
+              data.status in ['active', 'suspended']);
+    }
+
+    // Validate optional totalExports field for users document
+    function isValidOptionalTotalExports(data) {
+      return !('totalExports' in data) ||
+             data.totalExports == null ||
+             (data.totalExports is int && data.totalExports >= 0);
+    }
+
     // Validate optional timestamp field
     function isValidOptionalTimestamp(data, field) {
       return !(field in data) || data[field] == null || data[field] is timestamp;
     }
 
     // ===============================================================
-    // Domain Validators (Applied to both create and update operations)
+    // Domain Validators
     // ===============================================================
 
     // Validate user profile metadata schema
     function isValidUser(data, userId) {
       return data.keys().hasAll(['uid']) &&
-             data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'lastLoginAt', 'createdAt']) &&
+             data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'role', 'status', 'totalExports', 'lastLoginAt', 'lastActiveAt', 'createdAt']) &&
              data.uid is string &&
              data.uid == userId &&
-             data.uid == request.auth.uid &&
              data.uid.size() >= 1 &&
              data.uid.size() <= 128 &&
              isValidOptionalEmail(data) &&
              isValidOptionalDisplayName(data) &&
              isValidOptionalPhotoUrl(data) &&
+             isValidOptionalRole(data) &&
+             isValidOptionalStatus(data) &&
+             isValidOptionalTotalExports(data) &&
              isValidOptionalTimestamp(data, 'lastLoginAt') &&
+             isValidOptionalTimestamp(data, 'lastActiveAt') &&
              isValidOptionalTimestamp(data, 'createdAt');
+    }
+
+    // Validate user creation permissions (prevents privilege self-assignment on signup)
+    function isUserCreatePermitted() {
+      return isAdmin() || (
+        (!('role' in request.resource.data) || request.resource.data.role == null || request.resource.data.role == 'free_user') &&
+        (!('status' in request.resource.data) || request.resource.data.status == null || request.resource.data.status == 'active')
+      );
+    }
+
+    // Validate role update permissions (prevents privilege self-escalation)
+    function isRoleUpdatePermitted() {
+      return isAdmin() ||
+             (('role' in resource.data) && ('role' in request.resource.data) && request.resource.data.role == resource.data.role) ||
+             (!('role' in resource.data) && (!('role' in request.resource.data) || request.resource.data.role == null || request.resource.data.role == 'free_user'));
+    }
+
+    // Validate status update permissions (prevents unauthorized suspension bypass)
+    function isStatusUpdatePermitted() {
+      return isAdmin() ||
+             (('status' in resource.data) && ('status' in request.resource.data) && request.resource.data.status == resource.data.status) ||
+             (!('status' in resource.data) && (!('status' in request.resource.data) || request.resource.data.status == null || request.resource.data.status == 'active'));
     }
 
     // Validate user profile update invariants
@@ -125,7 +208,9 @@ service cloud.firestore {
       return request.resource.data.uid == resource.data.uid &&
              (!('createdAt' in resource.data) ||
               ('createdAt' in request.resource.data &&
-               request.resource.data.createdAt == resource.data.createdAt));
+               request.resource.data.createdAt == resource.data.createdAt)) &&
+             isRoleUpdatePermitted() &&
+             isStatusUpdatePermitted();
     }
 
     // Validate custom preset document schema
@@ -174,6 +259,27 @@ service cloud.firestore {
       return request.resource.data.timestamp == resource.data.timestamp;
     }
 
+    // Validate managed admin token schema
+    function isValidAdminToken(data) {
+      return data.keys().hasAll(['token', 'status']) &&
+             data.token is string &&
+             data.token.size() >= 1 &&
+             data.token.size() <= 256 &&
+             data.status in ['active', 'revoked'] &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 254)) &&
+             (!('rateLimitPerMin' in data) || (data.rateLimitPerMin is int && data.rateLimitPerMin >= 0 && data.rateLimitPerMin <= 100000)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+             (!('revokedAt' in data) || data.revokedAt is timestamp);
+    }
+
+    // Validate admin configuration schema
+    function isValidAdminConfig(data) {
+      return data.keys().size() <= 100 &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     // ===============================================================
     // Security Access Rules
     // ===============================================================
@@ -185,13 +291,20 @@ service cloud.firestore {
 
     // Users Collection & User-Scoped Subcollections
     match /users/{userId} {
-      // User Profile: Only owner can read, create, update, or delete their profile
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidUser(request.resource.data, userId);
-      allow update: if isOwner(userId) && isValidUser(request.resource.data, userId) && isUserUpdateValid();
-      allow delete: if isOwner(userId);
+      // User Profile: Owner or verified Admin can read
+      allow read: if isOwner(userId) || isAdmin();
+      // Profile Initialization: Owner or Admin can create with valid schema and initial role bounds
+      allow create: if (isOwner(userId) || isAdmin()) &&
+                       isValidUser(request.resource.data, userId) &&
+                       isUserCreatePermitted();
+      // Profile Modification: Owner or Admin can update with strict role/status invariance
+      allow update: if (isOwner(userId) || isAdmin()) &&
+                       isValidUser(request.resource.data, userId) &&
+                       isUserUpdateValid();
+      // Profile Deletion: Owner (GDPR/self-delete) or Admin can delete
+      allow delete: if isOwner(userId) || isAdmin();
 
-      // Presets Subcollection: User-saved slicing & export configurations
+      // Presets Subcollection: Strictly restricted to the owning user
       match /presets/{presetId} {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId) && isValidPreset(request.resource.data);
@@ -199,13 +312,32 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
-      // Exports Subcollection: Lightweight export history log
+      // Exports Subcollection: Strictly restricted to the owning user
       match /exports/{exportId} {
         allow read: if isOwner(userId);
         allow create: if isOwner(userId) && isValidExport(request.resource.data);
         allow update: if isOwner(userId) && isValidExport(request.resource.data) && isExportUpdateValid();
         allow delete: if isOwner(userId);
       }
+
+      // Agent API Keys Subcollection: Strictly restricted to the owning user
+      match /apiKeys/{keyId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Admin Managed Tokens Collection: Strictly managed by Admins
+    match /admin_tokens/{tokenId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidAdminToken(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Admin Configuration & Feature Flags: Strictly managed by Admins
+    match /admin_config/{configId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidAdminConfig(request.resource.data);
+      allow delete: if isAdmin();
     }
   }
 }
