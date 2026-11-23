@@ -293,3 +293,134 @@ export function getProfileGridSample(): { url: string; name: string } {
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
   };
 }
+
+export function getBrandProductStoryboardSample(): { url: string; name: string } {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3240 1350" width="3240" height="1350">
+    <defs>
+      <linearGradient id="brandBg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0B0E14"/>
+        <stop offset="50%" stop-color="#141923"/>
+        <stop offset="100%" stop-color="#0B0E14"/>
+      </linearGradient>
+      <linearGradient id="amberGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#E05D26" stop-opacity="0.8"/>
+        <stop offset="50%" stop-color="#FF7A45" stop-opacity="0.9"/>
+        <stop offset="100%" stop-color="#E05D26" stop-opacity="0.8"/>
+      </linearGradient>
+      <linearGradient id="panel1Grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#1C2331"/>
+        <stop offset="100%" stop-color="#0F141E"/>
+      </linearGradient>
+      <linearGradient id="panel2Grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#24140D"/>
+        <stop offset="100%" stop-color="#120A06"/>
+      </linearGradient>
+      <linearGradient id="panel3Grad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#1E192B"/>
+        <stop offset="100%" stop-color="#0E0A16"/>
+      </linearGradient>
+    </defs>
+
+    <!-- Canvas Background -->
+    <rect width="3240" height="1350" fill="url(#brandBg)"/>
+
+    <!-- Continuous Ambient Light Streak Connecting All 3 Panels -->
+    <path d="M-100 850 Q 800 450, 1620 700 T 3340 500" fill="none" stroke="url(#amberGlow)" stroke-width="24" opacity="0.6"/>
+    <path d="M-100 870 Q 800 470, 1620 720 T 3340 520" fill="none" stroke="#E05D26" stroke-width="6" opacity="0.9"/>
+
+    <!-- Subtle Grid Lines -->
+    <g stroke="#ffffff" stroke-opacity="0.04" stroke-width="2">
+      <line x1="0" y1="200" x2="3240" y2="200"/>
+      <line x1="0" y1="400" x2="3240" y2="400"/>
+      <line x1="0" y1="600" x2="3240" y2="600"/>
+      <line x1="0" y1="800" x2="3240" y2="800"/>
+      <line x1="0" y1="1000" x2="3240" y2="1000"/>
+    </g>
+
+    <!-- Seamless Slice Indicators (Exact 1080px intervals) -->
+    <line x1="1080" y1="0" x2="1080" y2="1350" stroke="#E05D26" stroke-width="4" stroke-dasharray="16,12" opacity="0.4"/>
+    <line x1="2160" y1="0" x2="2160" y2="1350" stroke="#E05D26" stroke-width="4" stroke-dasharray="16,12" opacity="0.4"/>
+
+    <!-- ==================== PANEL 1: 0 to 1080 ==================== -->
+    <g transform="translate(80, 80)">
+      <rect width="920" height="1190" rx="32" fill="url(#panel1Grad)" stroke="#334155" stroke-opacity="0.4" stroke-width="3"/>
+      <text x="60" y="100" fill="#E05D26" font-family="monospace" font-size="28" font-weight="700" letter-spacing="4">
+        AI STORYBOARD // 01
+      </text>
+      <text x="60" y="200" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="900" letter-spacing="-1">
+        THE VISION
+      </text>
+      <text x="60" y="270" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="400">
+        Disruptive visual storytelling engineered for conversion.
+      </text>
+      <!-- Central Geometric Brand Shape -->
+      <circle cx="460" cy="620" r="220" fill="#0B0E14" stroke="#E05D26" stroke-width="6"/>
+      <circle cx="460" cy="620" r="160" fill="none" stroke="#64748B" stroke-width="2" stroke-dasharray="8,8"/>
+      <text x="460" y="640" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="80" font-weight="900" text-anchor="middle">
+        01
+      </text>
+      <text x="60" y="1080" fill="#E05D26" font-family="monospace" font-size="24">
+        SWIPE NEXT →
+      </text>
+      <text x="860" y="1080" fill="#64748B" font-family="monospace" font-size="22" text-anchor="end">
+        1080×1350 • 4:5
+      </text>
+    </g>
+
+    <!-- ==================== PANEL 2: 1080 to 2160 ==================== -->
+    <g transform="translate(1160, 80)">
+      <rect width="920" height="1190" rx="32" fill="url(#panel2Grad)" stroke="#E05D26" stroke-opacity="0.5" stroke-width="3"/>
+      <text x="60" y="100" fill="#E05D26" font-family="monospace" font-size="28" font-weight="700" letter-spacing="4">
+        AI STORYBOARD // 02
+      </text>
+      <text x="60" y="200" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="900" letter-spacing="-1">
+        THE CRAFT
+      </text>
+      <text x="60" y="270" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="400">
+        Continuous edge alignment with sub-pixel zero gaps.
+      </text>
+      <!-- Central Brand Icon -->
+      <rect x="260" y="420" width="400" height="400" rx="40" fill="#0B0E14" stroke="#E05D26" stroke-width="6"/>
+      <path d="M380 620 L440 680 L540 560" fill="none" stroke="#E05D26" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="60" y="1080" fill="#E05D26" font-family="monospace" font-size="24">
+        ← CONTINUOUS FLOW →
+      </text>
+      <text x="860" y="1080" fill="#64748B" font-family="monospace" font-size="22" text-anchor="end">
+        1080×1350 • 4:5
+      </text>
+    </g>
+
+    <!-- ==================== PANEL 3: 2160 to 3240 ==================== -->
+    <g transform="translate(2240, 80)">
+      <rect width="920" height="1190" rx="32" fill="url(#panel3Grad)" stroke="#334155" stroke-opacity="0.4" stroke-width="3"/>
+      <text x="60" y="100" fill="#E05D26" font-family="monospace" font-size="28" font-weight="700" letter-spacing="4">
+        AI STORYBOARD // 03
+      </text>
+      <text x="60" y="200" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="900" letter-spacing="-1">
+        THE IMPACT
+      </text>
+      <text x="60" y="270" fill="#94A3B8" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="400">
+        Turn single storyboard prompts into instant viral reels & carousels.
+      </text>
+      <!-- Central Conversion Callout -->
+      <circle cx="460" cy="620" r="220" fill="#0B0E14" stroke="#E05D26" stroke-width="6"/>
+      <text x="460" y="605" fill="#E05D26" font-family="system-ui, sans-serif" font-size="68" font-weight="900" text-anchor="middle">
+        100%
+      </text>
+      <text x="460" y="660" fill="#FFFFFF" font-family="monospace" font-size="24" font-weight="700" text-anchor="middle">
+        BROWSER PRIVATE
+      </text>
+      <text x="60" y="1080" fill="#E05D26" font-family="monospace" font-size="24">
+        ← READY FOR REELS
+      </text>
+      <text x="860" y="1080" fill="#64748B" font-family="monospace" font-size="22" text-anchor="end">
+        1080×1350 • 4:5
+      </text>
+    </g>
+  </svg>`;
+
+  return {
+    name: 'Brand_Product_Launch_Storyboard.svg',
+    url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+  };
+}

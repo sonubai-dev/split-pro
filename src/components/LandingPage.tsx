@@ -1,8 +1,7 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   Scissors,
   Film,
-  Upload,
   ShieldCheck,
   Zap,
   Check,
@@ -17,6 +16,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Footer } from './Footer';
+import { ThreeAiStoryboardShowcase } from './ThreeAiStoryboardShowcase';
 import {
   getCyberpunkStoryboardSample,
   getSeamlessPanoramaSample,
@@ -66,32 +66,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-  const [isDragOver, setIsDragOver] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const samplePanorama = getSeamlessPanoramaSample();
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      if (e.dataTransfer.files.length === 1 && onImageSelected) {
-        onImageSelected(e.dataTransfer.files[0]);
-      } else if (onImagesSelected) {
-        onImagesSelected(Array.from(e.dataTransfer.files));
-      }
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      if (e.target.files.length === 1 && onImageSelected) {
-        onImageSelected(e.target.files[0]);
-      } else if (onImagesSelected) {
-        onImagesSelected(Array.from(e.target.files));
-      }
-    }
-  };
 
   const handleLoadSample = (type: 'carousel' | 'webtoon' | 'motion') => {
     if (type === 'motion') {
@@ -108,15 +84,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100 transition-colors flex flex-col selection:bg-[#E05D26]/20 selection:text-[#E05D26]">
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="image/*"
-        className="hidden"
-        onChange={handleFileChange}
-      />
-
       {/* =========================================================================
           HERO: 5-SECOND BENEFIT CLARITY
           ========================================================================= */}
@@ -142,50 +109,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           No complex video editing or Photoshop required. Slice wide storyboards and panoramas into seamless Instagram swipe carousels, or animate them into cinematic 60 FPS 4K motion reels in seconds.
         </p>
 
-        {/* Dual-Action Primary Dropzone & 1-Click Demo Trigger */}
-        <div className="w-full max-w-2xl mb-10">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragOver(true);
-            }}
-            onDragLeave={() => setIsDragOver(false)}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-            className={`p-6 sm:p-8 rounded-2xl border-2 border-dashed transition-all cursor-pointer text-center flex flex-col items-center justify-center gap-3 bg-white dark:bg-[#0F131C] ${
-              isDragOver
-                ? 'border-[#E05D26] bg-[#E05D26]/5 dark:bg-[#E05D26]/10 shadow-md'
-                : 'border-slate-300 dark:border-slate-800 hover:border-[#E05D26] dark:hover:border-[#E05D26] shadow-xs'
-            }`}
+        {/* Dual Primary Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mb-8 w-full max-w-lg">
+          <button
+            type="button"
+            onClick={onOpenSlicer}
+            className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 group"
           >
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 text-[#E05D26] flex items-center justify-center">
-              <Upload className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-base font-bold text-slate-950 dark:text-white">
-                Drop your storyboard image here, or browse files
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Supports storyboards, panoramas, PNG, JPG, WebP up to 8K • 100% private in browser memory
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-              <span className="px-3.5 py-1.5 rounded-lg bg-[#E05D26] text-white text-xs font-semibold hover:bg-[#C94E1B] transition-colors pointer-events-none shadow-2xs">
-                Select Local File
-              </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleLoadSample('carousel');
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:border-[#E05D26] transition-colors cursor-pointer flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#E05D26]" />
-                <span>Try 1-Click Demo Art</span>
-              </button>
-            </div>
-          </div>
+            <Scissors className="w-4 h-4 group-hover:rotate-12 transition-transform" />
+            <span>Launch Storyboard Slicer</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenVideoStudio}
+            className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+          >
+            <Film className="w-4 h-4 text-[#E05D26]" />
+            <span>Launch Motion Reel Studio</span>
+          </button>
+        </div>
+
+        {/* Interactive Three.js 3D AI Storyboard Showcase */}
+        <div className="w-full max-w-4xl mb-8">
+          <ThreeAiStoryboardShowcase
+            onOpenSlicerWithSample={(url, name) => {
+              if (onSampleSelected) {
+                onSampleSelected(url, name);
+              } else {
+                onOpenSlicer();
+              }
+            }}
+            onOpenVideoStudio={onOpenVideoStudio}
+          />
         </div>
 
         {/* Trust Badges */}
