@@ -121,20 +121,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           HERO: 5-SECOND BENEFIT CLARITY
           ========================================================================= */}
       <section className="relative pt-12 sm:pt-16 pb-8 px-4 sm:px-6 max-w-5xl mx-auto w-full flex flex-col items-center text-center">
-        {/* Instant Privacy & Free Badge */}
+        {/* Instant Privacy & Quality Badge */}
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 text-[#E05D26] text-xs font-semibold mb-5 shadow-2xs">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>100% In-Browser • Zero Cloud Uploads • Free & No Sign-up</span>
+          <span>The #1 Visual Tool • 100% In-Browser &amp; Private • Zero Cloud Uploads</span>
         </div>
 
         {/* Primary Benefit Headline */}
-        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-950 dark:text-white leading-[1.12] mb-4 max-w-3xl">
-          Split images into seamless carousels & motion videos.
+        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-950 dark:text-white leading-[1.12] mb-4 max-w-4xl">
+          The Best Tool for Visual Creators &amp; Businesses
         </h1>
+
+        {/* Storyboard to Carousel & Reels Callout */}
+        <p className="text-base sm:text-xl md:text-2xl font-bold text-[#E05D26] mb-3 max-w-3xl">
+          Turn a single storyboard image into seamless carousels or viral reels.
+        </p>
 
         {/* Human, Actionable Subtitle */}
         <p className="text-sm sm:text-base md:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8">
-          No Photoshop required. Turn any wide panorama or illustration into seamless Instagram swipe posts, vertical webtoons, or 4K pan-and-zoom motion reels in seconds.
+          No complex video editing or Photoshop required. Slice wide storyboards and panoramas into seamless Instagram swipe carousels, or animate them into cinematic 60 FPS 4K motion reels in seconds.
         </p>
 
         {/* Dual-Action Primary Dropzone & 1-Click Demo Trigger */}
@@ -158,10 +163,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
             <div>
               <p className="text-base font-bold text-slate-950 dark:text-white">
-                Drop your image here, or browse files
+                Drop your storyboard image here, or browse files
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Supports PNG, JPG, WebP up to 8K • 100% private in browser memory
+                Supports storyboards, panoramas, PNG, JPG, WebP up to 8K • 100% private in browser memory
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
@@ -295,10 +300,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full border-t border-slate-200 dark:border-slate-800/80">
         <div className="mb-8 text-center sm:text-left">
           <span className="text-xs font-bold text-[#E05D26] uppercase tracking-wider block mb-1">
-            Built for Visual Creators
+            Built for Visual Creators &amp; Businesses
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white tracking-tight">
-            Three powerful ways to format your visuals
+            Turn single storyboard images into high-impact formats
           </h2>
         </div>
 

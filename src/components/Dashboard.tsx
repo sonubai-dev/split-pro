@@ -152,17 +152,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-[11px] font-mono tracking-wider text-[#E05D26] uppercase font-bold">
-                CREATIVE STUDIO
+                VISUAL CREATOR &amp; BUSINESS STUDIO
               </span>
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-medium">
                 100% In-Browser Private
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-              What do you want to create?
+              Turn a single storyboard into carousels &amp; reels
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
-              Drop artwork to slice into seamless carousels, or create an animated video slideshow.
+              The best tool for visual creators and businesses to slice artwork into seamless carousels or animate cinematic motion reels.
             </p>
           </div>
 
@@ -204,10 +204,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                Drag & Drop Photos or Storyboards
+                Drag &amp; Drop Storyboards or Photos
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                Supports ultra-wide panoramas, comics, PNG, JPG, and WebP up to 8K resolution.
+                Supports single storyboards, panoramas, comics, PNG, JPG, and WebP up to 8K resolution.
               </p>
             </div>
 
