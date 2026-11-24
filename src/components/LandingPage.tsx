@@ -4,7 +4,6 @@ import {
   Film,
   ShieldCheck,
   Zap,
-  Check,
   ChevronRight,
   ArrowRight,
   Lock,
@@ -66,9 +65,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenAdminPanel,
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
-
-  const sampleCoffee = getCoffeeBrandStoryboardSample();
 
   const handleLoadSample = (type: 'carousel' | 'webtoon' | 'motion') => {
     if (type === 'motion') {
@@ -165,93 +161,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <Download className="w-3.5 h-3.5 text-[#E05D26]" />
             Instant Numbered ZIP
           </span>
-        </div>
-      </section>
-
-      {/* =========================================================================
-          LIVE INTERACTIVE DEMO: INSTAGRAM SEAMLESS SWIPE PREVIEW
-          ========================================================================= */}
-      <section className="px-4 sm:px-6 max-w-4xl mx-auto w-full mb-16">
-        <div className="rounded-2xl border border-slate-300/80 dark:border-slate-800 bg-white dark:bg-[#0F131C] p-5 sm:p-7 shadow-xs">
-          <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200 dark:border-slate-800">
-            <div>
-              <span className="text-xs font-bold text-slate-950 dark:text-white uppercase tracking-wider block">
-                Live Instagram Swipe Demo • Minimalist Coffee Brand Storyboard
-              </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Notice how the single continuous coffee crema stream flows seamlessly across all 3 slides without black lines or white gaps.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => handleLoadSample('carousel')}
-              className="text-xs font-semibold text-[#E05D26] hover:text-[#C94E1B] flex items-center gap-1 cursor-pointer shrink-0"
-            >
-              <span>Open in Slicer</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* 3-Slide Interactive Instagram Carousel Preview */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-            {[1, 2, 3].map((slideNum, idx) => {
-              const isActive = activeSlideIndex === idx;
-              return (
-                <div
-                  key={slideNum}
-                  onClick={() => setActiveSlideIndex(idx)}
-                  className={`group relative rounded-xl overflow-hidden border-2 aspect-[4/5] bg-slate-900 cursor-pointer transition-all ${
-                    isActive
-                      ? 'border-[#E05D26] shadow-md scale-[1.01]'
-                      : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
-                  }`}
-                >
-                  <div className="absolute inset-0 overflow-hidden bg-slate-900">
-                    <img
-                      src={sampleCoffee.url}
-                      alt={`Slide 0${slideNum}`}
-                      className="w-[300%] max-w-none h-full object-cover select-none pointer-events-none transition-transform duration-500"
-                      style={{
-                        transform: `translateX(-${idx * 33.3333}%)`,
-                      }}
-                    />
-                  </div>
-                  <div className="absolute inset-0 bg-black/15 group-hover:bg-black/5 transition-colors" />
-
-                  {/* Slide Pill Header */}
-                  <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none">
-                    <span className="text-[10px] font-mono font-bold text-white bg-black/75 px-2 py-0.5 rounded backdrop-blur-xs">
-                      Slide 0{slideNum} • 4:5
-                    </span>
-                    <span className="text-[9px] font-mono text-emerald-300 bg-black/75 px-1.5 py-0.5 rounded">
-                      Seamless Cut
-                    </span>
-                  </div>
-
-                  {/* Instagram Swipe Indicator at Bottom */}
-                  <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between pointer-events-none text-[10px] text-white/90 bg-black/60 backdrop-blur-xs px-2 py-1 rounded">
-                    <span>{idx === 0 ? 'Start Swipe →' : idx === 1 ? '← Middle Flow →' : '← End Panorama'}</span>
-                    <span className="font-mono text-[#E05D26] font-bold">1080×1350</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <Check className="w-4 h-4 text-emerald-500" />
-              <span>Continuous edge alignment: followers experience a single uninterrupted painting.</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => handleLoadSample('carousel')}
-              className="px-3.5 py-1.5 rounded-lg bg-[#E05D26] text-white font-semibold hover:bg-[#C94E1B] transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <span>Slice This Coffee Storyboard</span>
-              <Scissors className="w-3.5 h-3.5" />
-            </button>
-          </div>
         </div>
       </section>
 
