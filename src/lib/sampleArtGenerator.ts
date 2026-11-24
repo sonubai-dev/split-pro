@@ -424,3 +424,169 @@ export function getBrandProductStoryboardSample(): { url: string; name: string }
     url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
   };
 }
+
+export function getCoffeeBrandStoryboardSample(): { url: string; name: string } {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3240 1350" width="3240" height="1350">
+    <defs>
+      <linearGradient id="coffeeBg" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0E0C0B"/>
+        <stop offset="50%" stop-color="#181412"/>
+        <stop offset="100%" stop-color="#0E0C0B"/>
+      </linearGradient>
+      <linearGradient id="cremaGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#E05D26"/>
+        <stop offset="35%" stop-color="#F59E0B"/>
+        <stop offset="70%" stop-color="#FDE68A"/>
+        <stop offset="100%" stop-color="#E05D26"/>
+      </linearGradient>
+      <linearGradient id="warmCardGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#1E1916"/>
+        <stop offset="100%" stop-color="#120E0D"/>
+      </linearGradient>
+      <linearGradient id="warmCardGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#241C18"/>
+        <stop offset="100%" stop-color="#14100E"/>
+      </linearGradient>
+      <linearGradient id="warmCardGrad3" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#1E1916"/>
+        <stop offset="100%" stop-color="#120E0D"/>
+      </linearGradient>
+      <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+
+    <!-- Canvas Background -->
+    <rect width="3240" height="1350" fill="url(#coffeeBg)"/>
+
+    <!-- Continuous Seamless Golden Amber & Crema Stream (Connects Panels 1, 2, 3) -->
+    <path d="M-50 720 C 500 750, 800 600, 1080 640 C 1400 680, 1800 600, 2160 670 C 2500 730, 2900 600, 3300 630" fill="none" stroke="url(#cremaGrad)" stroke-width="28" opacity="0.45" filter="url(#softGlow)"/>
+    <path d="M-50 720 C 500 750, 800 600, 1080 640 C 1400 680, 1800 600, 2160 670 C 2500 730, 2900 600, 3300 630" fill="none" stroke="#E05D26" stroke-width="8" opacity="0.9"/>
+    <path d="M-50 735 C 500 765, 800 615, 1080 655 C 1400 695, 1800 615, 2160 685 C 2500 745, 2900 615, 3300 645" fill="none" stroke="#FDE68A" stroke-width="3" opacity="0.8"/>
+
+    <!-- Subtle Geometric Line Grid -->
+    <g stroke="#ffffff" stroke-opacity="0.03" stroke-width="1.5">
+      <line x1="0" y1="225" x2="3240" y2="225"/>
+      <line x1="0" y1="450" x2="3240" y2="450"/>
+      <line x1="0" y1="900" x2="3240" y2="900"/>
+      <line x1="0" y1="1125" x2="3240" y2="1125"/>
+    </g>
+
+    <!-- ==================== PANEL 1: 0 to 1080 (THE ROAST) ==================== -->
+    <g transform="translate(80, 80)">
+      <rect width="920" height="1190" rx="36" fill="url(#warmCardGrad1)" stroke="#E05D26" stroke-opacity="0.3" stroke-width="2.5"/>
+      <rect x="50" y="50" width="240" height="42" rx="12" fill="#E05D26" fill-opacity="0.15" stroke="#E05D26" stroke-width="1.5"/>
+      <text x="170" y="77" fill="#E05D26" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="2">
+        STORYBOARD // 01
+      </text>
+
+      <text x="50" y="180" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="900" letter-spacing="-1">
+        THE ROAST
+      </text>
+      <text x="50" y="240" fill="#D6C7BE" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="500">
+        Single-Origin Ethiopian Yirgacheffe
+      </text>
+      <text x="50" y="285" fill="#8C7E75" font-family="system-ui, -apple-system, sans-serif" font-size="20">
+        Altitude: 1,850m • Notes of Bergamot &amp; Jasmine Honey
+      </text>
+
+      <!-- Center Feature: Artisan Roast Emblem -->
+      <circle cx="460" cy="580" r="190" fill="#14100E" stroke="#E05D26" stroke-width="5"/>
+      <circle cx="460" cy="580" r="140" fill="none" stroke="#F59E0B" stroke-width="2" stroke-dasharray="8,8" opacity="0.6"/>
+      <!-- Coffee Bean Silhouette -->
+      <ellipse cx="460" cy="580" rx="75" ry="95" fill="#E05D26" opacity="0.9"/>
+      <path d="M460 485 Q 485 580, 460 675" stroke="#14100E" stroke-width="12" fill="none" stroke-linecap="round"/>
+
+      <!-- Panel Footer Meta -->
+      <line x1="50" y1="1020" x2="870" y2="1020" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+      <text x="50" y="1080" fill="#E05D26" font-family="monospace" font-size="24" font-weight="700">
+        SWIPE NEXT →
+      </text>
+      <text x="870" y="1080" fill="#8C7E75" font-family="monospace" font-size="22" text-anchor="end">
+        PANEL 01 • 1080×1350
+      </text>
+    </g>
+
+    <!-- ==================== PANEL 2: 1080 to 2160 (THE POUR) ==================== -->
+    <g transform="translate(1160, 80)">
+      <rect width="920" height="1190" rx="36" fill="url(#warmCardGrad2)" stroke="#E05D26" stroke-opacity="0.6" stroke-width="3"/>
+      <rect x="50" y="50" width="240" height="42" rx="12" fill="#E05D26" fill-opacity="0.2" stroke="#E05D26" stroke-width="1.5"/>
+      <text x="170" y="77" fill="#E05D26" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="2">
+        STORYBOARD // 02
+      </text>
+
+      <text x="50" y="180" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="900" letter-spacing="-1">
+        THE POUR
+      </text>
+      <text x="50" y="240" fill="#D6C7BE" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="500">
+        Precision 93°C Slow Extraction
+      </text>
+      <text x="50" y="285" fill="#8C7E75" font-family="system-ui, -apple-system, sans-serif" font-size="20">
+        Continuous fluid dynamics across Instagram swipe boundaries
+      </text>
+
+      <!-- Center Feature: Ceramic Cup & Steaming Crema -->
+      <circle cx="460" cy="580" r="190" fill="#14100E" stroke="#E05D26" stroke-width="5"/>
+      <rect x="360" y="500" width="200" height="140" rx="20" fill="#241C18" stroke="#FDE68A" stroke-width="4"/>
+      <path d="M560 530 C 600 530, 600 610, 560 610" fill="none" stroke="#FDE68A" stroke-width="12" stroke-linecap="round"/>
+      <path d="M420 460 Q 440 430, 420 400 M 460 460 Q 480 430, 460 400 M 500 460 Q 520 430, 500 400" stroke="#E05D26" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.8"/>
+
+      <!-- Panel Footer Meta -->
+      <line x1="50" y1="1020" x2="870" y2="1020" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+      <text x="50" y="1080" fill="#E05D26" font-family="monospace" font-size="24" font-weight="700">
+        ← CONTINUOUS SEAM →
+      </text>
+      <text x="870" y="1080" fill="#8C7E75" font-family="monospace" font-size="22" text-anchor="end">
+        PANEL 02 • 1080×1350
+      </text>
+    </g>
+
+    <!-- ==================== PANEL 3: 2160 to 3240 (THE RITUAL) ==================== -->
+    <g transform="translate(2240, 80)">
+      <rect width="920" height="1190" rx="36" fill="url(#warmCardGrad3)" stroke="#E05D26" stroke-opacity="0.3" stroke-width="2.5"/>
+      <rect x="50" y="50" width="240" height="42" rx="12" fill="#E05D26" fill-opacity="0.15" stroke="#E05D26" stroke-width="1.5"/>
+      <text x="170" y="77" fill="#E05D26" font-family="monospace" font-size="20" font-weight="700" text-anchor="middle" letter-spacing="2">
+        STORYBOARD // 03
+      </text>
+
+      <text x="50" y="180" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="64" font-weight="900" letter-spacing="-1">
+        THE RITUAL
+      </text>
+      <text x="50" y="240" fill="#D6C7BE" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="500">
+        Artisan Batch 042 • Solita Reserve
+      </text>
+      <text x="50" y="285" fill="#8C7E75" font-family="system-ui, -apple-system, sans-serif" font-size="20">
+        Available Online Worldwide • Free Carbon-Neutral Shipping
+      </text>
+
+      <!-- Center Feature: Minimalist Coffee Pouch & Badge -->
+      <circle cx="460" cy="580" r="190" fill="#14100E" stroke="#E05D26" stroke-width="5"/>
+      <rect x="375" y="470" width="170" height="220" rx="16" fill="#1E1916" stroke="#E05D26" stroke-width="4"/>
+      <rect x="405" y="520" width="110" height="110" rx="8" fill="#E05D26"/>
+      <text x="460" y="575" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="34" font-weight="900" text-anchor="middle">
+        SOLITA
+      </text>
+      <text x="460" y="605" fill="#14100E" font-family="monospace" font-size="14" font-weight="700" text-anchor="middle">
+        RESERVE
+      </text>
+
+      <!-- Panel Footer Meta -->
+      <line x1="50" y1="1020" x2="870" y2="1020" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+      <text x="50" y="1080" fill="#E05D26" font-family="monospace" font-size="24" font-weight="700">
+        ← READY FOR REELS
+      </text>
+      <text x="870" y="1080" fill="#8C7E75" font-family="monospace" font-size="22" text-anchor="end">
+        PANEL 03 • 1080×1350
+      </text>
+    </g>
+  </svg>`;
+
+  return {
+    name: 'Minimalist_Coffee_Brand_Launch_Storyboard.svg',
+    url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+  };
+}

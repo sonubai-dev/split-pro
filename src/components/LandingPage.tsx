@@ -16,12 +16,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Footer } from './Footer';
-import { ThreeAiStoryboardShowcase } from './ThreeAiStoryboardShowcase';
+import { RealisticAiPipelineHero } from './RealisticAiPipelineHero';
 import {
   getCyberpunkStoryboardSample,
   getSeamlessPanoramaSample,
   getWebtoonStripSample,
   getProfileGridSample,
+  getCoffeeBrandStoryboardSample,
 } from '../lib/sampleArtGenerator';
 
 interface LandingPageProps {
@@ -67,14 +68,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
 
-  const samplePanorama = getSeamlessPanoramaSample();
+  const sampleCoffee = getCoffeeBrandStoryboardSample();
 
   const handleLoadSample = (type: 'carousel' | 'webtoon' | 'motion') => {
     if (type === 'motion') {
       onOpenVideoStudio();
       return;
     }
-    const sample = type === 'carousel' ? getSeamlessPanoramaSample() : getWebtoonStripSample();
+    const sample = type === 'carousel' ? getCoffeeBrandStoryboardSample() : getWebtoonStripSample();
     if (onSampleSelected) {
       onSampleSelected(sample.url, sample.name);
     } else {
@@ -131,9 +132,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </button>
         </div>
 
-        {/* Interactive Three.js 3D AI Storyboard Showcase */}
-        <div className="w-full max-w-4xl mb-8">
-          <ThreeAiStoryboardShowcase
+        {/* Realistic Interactive AI Pipeline Showcase */}
+        <div className="w-full max-w-5xl mb-8">
+          <RealisticAiPipelineHero
             onOpenSlicerWithSample={(url, name) => {
               if (onSampleSelected) {
                 onSampleSelected(url, name);
@@ -142,6 +143,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               }
             }}
             onOpenVideoStudio={onOpenVideoStudio}
+            onOpenSlicer={onOpenSlicer}
           />
         </div>
 
@@ -174,10 +176,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200 dark:border-slate-800">
             <div>
               <span className="text-xs font-bold text-slate-950 dark:text-white uppercase tracking-wider block">
-                Live Seamless Carousel Demo
+                Live Instagram Swipe Demo • Minimalist Coffee Brand Storyboard
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Notice how the artwork connects seamlessly across all 3 slides without black lines or gaps.
+                Notice how the single continuous coffee crema stream flows seamlessly across all 3 slides without black lines or white gaps.
               </span>
             </div>
             <button
@@ -204,14 +206,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       : 'border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
                   }`}
                 >
-                  <div
-                    className="absolute inset-0 bg-cover bg-no-repeat transition-transform duration-500"
-                    style={{
-                      backgroundImage:
-                        'url("https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80")',
-                      backgroundPosition: `${idx * 50}% center`,
-                    }}
-                  />
+                  <div className="absolute inset-0 overflow-hidden bg-slate-900">
+                    <img
+                      src={sampleCoffee.url}
+                      alt={`Slide 0${slideNum}`}
+                      className="w-[300%] max-w-none h-full object-cover select-none pointer-events-none transition-transform duration-500"
+                      style={{
+                        transform: `translateX(-${idx * 33.3333}%)`,
+                      }}
+                    />
+                  </div>
                   <div className="absolute inset-0 bg-black/15 group-hover:bg-black/5 transition-colors" />
 
                   {/* Slide Pill Header */}
@@ -244,7 +248,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={() => handleLoadSample('carousel')}
               className="px-3.5 py-1.5 rounded-lg bg-[#E05D26] text-white font-semibold hover:bg-[#C94E1B] transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              <span>Slice This Panorama</span>
+              <span>Slice This Coffee Storyboard</span>
               <Scissors className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -332,6 +336,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span>Open Video Studio</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+      </section>
+
+      {/* =========================================================================
+          HOW TO USE: 3 SIMPLE STEPS
+          ========================================================================= */}
+      <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full border-t border-slate-200 dark:border-slate-800/80">
+        <div className="mb-8 text-center sm:text-left">
+          <span className="text-xs font-bold text-[#E05D26] uppercase tracking-wider block mb-1">
+            Simple 3-Step Process
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white tracking-tight">
+            How to use Vistaro in under 30 seconds
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] shadow-2xs">
+            <div className="w-8 h-8 rounded-full bg-[#E05D26] text-white flex items-center justify-center font-bold text-sm mb-4">
+              1
+            </div>
+            <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1.5">
+              Copy or Prompt Your Storyboard
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Ask ChatGPT, Midjourney, or DALL-E for a 3-panel continuous wide storyboard, or use any panoramic illustration.
+            </p>
+          </div>
+
+          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] shadow-2xs">
+            <div className="w-8 h-8 rounded-full bg-[#E05D26] text-white flex items-center justify-center font-bold text-sm mb-4">
+              2
+            </div>
+            <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1.5">
+              Launch Studio &amp; Auto-Slice
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Open the Slicer or Video Studio. Vistaro automatically detects panel boundaries with sub-pixel zero-gap precision.
+            </p>
+          </div>
+
+          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] shadow-2xs">
+            <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm mb-4">
+              3
+            </div>
+            <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1.5">
+              Download ZIP or 4K MP4 Reel
+            </h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              Get an instant numbered ZIP of sequential 4:5 swipe slides or render a cinematic 60 FPS motion video ready to post.
+            </p>
           </div>
         </div>
       </section>
