@@ -334,6 +334,61 @@ export function runSeniorEngineeringAudit(): {
     details: `extractPosterFrameSafe exported from src/lib/posterFrame.ts`,
   });
 
+  // -------------------------------------------------------------
+  // Test 15: SSE Reconnect Tracking Starts Empty
+  // -------------------------------------------------------------
+  const t15Start = performance.now();
+  const sseCleanAtBoot =
+    generativeQueue.sseReconnectAttempts instanceof Map &&
+    generativeQueue.sseReconnectAttempts.size === 0;
+  results.push({
+    testNumber: 15,
+    name: 'SSE Reconnect Tracking Starts Empty',
+    category: 'API',
+    passed: sseCleanAtBoot,
+    durationMs: +(performance.now() - t15Start).toFixed(2),
+    details: `sseReconnectAttempts Map initialized empty (size=${generativeQueue.sseReconnectAttempts.size})`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 16: Offline Firestore Sync Does Not Block Credit Debit
+  // -------------------------------------------------------------
+  const t16Start = performance.now();
+  const prevUid = generativeQueue.getUserId();
+  const prevOnline16 = !generativeQueue.isSimulationMode();
+  const prevCredits16 = generativeQueue.getCredits();
+  generativeQueue.setUserId('test_uid_offline');
+  generativeQueue.setOnlineMode(false);
+  const subResult = generativeQueue.submitJob({
+    prompt: 'test cinematic sunset over calm ocean',
+    negativePrompt: '',
+    mode: 'text-to-video',
+    model: 'wan-2.1-ultra',
+    aspectRatio: '16:9',
+    durationSec: 5,
+    fps: 24,
+    resolution: '720p',
+    seed: 42,
+    cameraMotion: { type: 'dolly_in', speed: 1, intensity: 1, curve: 'ease-in-out' },
+  });
+  const debitedCleanly =
+    subResult.success === true &&
+    typeof subResult.jobId === 'string' &&
+    generativeQueue.getCredits() === prevCredits16 - 15;
+  if (subResult.jobId) {
+    generativeQueue.cancelJob(subResult.jobId);
+  }
+  generativeQueue.setUserId(prevUid);
+  generativeQueue.setOnlineMode(prevOnline16);
+  results.push({
+    testNumber: 16,
+    name: 'Offline Firestore Does Not Block Credit Debit & Refund',
+    category: 'State',
+    passed: debitedCleanly && generativeQueue.getCredits() === prevCredits16,
+    durationMs: +(performance.now() - t16Start).toFixed(2),
+    details: `submit=${subResult.success}, balanceRestored=${generativeQueue.getCredits() === prevCredits16}`,
+  });
+
   const totalDurationMs = +(performance.now() - startTime).toFixed(2);
   const allPassed = results.every((r) => r.passed);
 
