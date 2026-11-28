@@ -87,7 +87,10 @@ export class ProductionCreditManager {
   }
 
   public getBalance(userId: string): number {
-    return this.creditLedger.get(userId) ?? 0;
+    if (!this.creditLedger.has(userId)) {
+      this.creditLedger.set(userId, 250);
+    }
+    return this.creditLedger.get(userId) ?? 250;
   }
 
   public setBalance(userId: string, balance: number): void {

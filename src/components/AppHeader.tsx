@@ -40,8 +40,8 @@ interface AppHeaderProps {
   isExporting?: boolean;
   hasPanels: boolean;
   onGoHome?: () => void;
-  currentView?: 'home' | 'dashboard' | 'slicer' | 'video';
-  onNavigate?: (view: 'home' | 'dashboard' | 'slicer' | 'video') => void;
+  currentView?: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio';
+  onNavigate?: (view: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio') => void;
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
@@ -83,7 +83,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const isSuperAdmin = isUserSuperAdmin(user) || user?.role === 'super_admin' || user?.role === 'admin';
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#0B0E14]/90 backdrop-blur-md text-slate-800 dark:text-slate-100 select-none transition-colors">
+    <header className="sticky top-0 z-40 w-full border-b border-zinc-200/80 dark:border-zinc-800/80 bg-[#FAFAFA]/90 dark:bg-[#0A0A0A]/90 backdrop-blur-md text-zinc-900 dark:text-zinc-100 select-none transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-4">
         {/* Left: Minimal Geometric Brand mark */}
         <div
@@ -140,6 +140,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => onNavigate('gen-studio')}
+              className={`px-3 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+                currentView === 'gen-studio'
+                  ? 'bg-[#FF4B26] text-white shadow-sm font-semibold'
+                  : 'text-[#FF4B26] hover:bg-[#FF4B26]/10 font-medium'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>AI Studio</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('dashboard')}
               className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
                 currentView === 'dashboard'
@@ -173,7 +185,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('slicer')}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold rounded-lg text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-2xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold rounded-lg text-white bg-[#0284C7] hover:bg-[#0369A1] shadow-2xs transition-all cursor-pointer"
             >
               <span>Open Studio</span>
               <ArrowRight className="w-3 h-3" />
@@ -425,6 +437,21 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           >
             <Film className="w-3.5 h-3.5" />
             <span>Motion Video Studio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate('gen-studio');
+              setIsMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
+              currentView === 'gen-studio'
+                ? 'bg-[#FF4B26] text-white shadow-sm'
+                : 'text-[#FF4B26] hover:bg-[#FF4B26]/10'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>AI Studio (Higgsfield)</span>
           </button>
           <button
             type="button"

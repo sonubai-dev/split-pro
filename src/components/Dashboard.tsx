@@ -28,11 +28,18 @@ interface DashboardProps {
   onSampleSelected?: (url: string, name: string) => void;
   recentExports: RecentExport[];
   onClearRecentExports: () => void;
-  onNavigate: (view: 'home' | 'dashboard' | 'slicer' | 'video') => void;
+  onNavigate: (view: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio') => void;
   onOpenAdminPanel?: () => void;
 }
 
 const TOP_PRESETS = [
+  {
+    id: 'higgsfield',
+    title: 'Generative AI Studio (Higgsfield & Rendy)',
+    ratio: '16:9 / 9:16',
+    desc: 'Cinematic 6-DoF camera motion, prompt-to-video DiT diffusion with real-time GPU queue.',
+    target: 'gen-studio' as const,
+  },
   {
     id: 'carousel',
     title: 'Seamless Swipe Carousel',
@@ -330,7 +337,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div
                 key={preset.id}
                 onClick={() => {
-                  if (preset.target === 'video') {
+                  if (preset.target === 'gen-studio') {
+                    onNavigate('gen-studio');
+                  } else if (preset.target === 'video') {
                     onOpenVideoStudio();
                   } else {
                     onOpenSlicer();

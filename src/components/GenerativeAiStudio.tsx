@@ -130,11 +130,31 @@ export const GenerativeAiStudio: React.FC<GenerativeAiStudioProps> = ({
 
   // Preview state
   const [activeDisplayUrl, setActiveDisplayUrl] = useState<string | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
+  const prevJobStatusesRef = useRef<Map<string, string>>(new Map());
+  const onToastRef = useRef(onToast);
+  onToastRef.current = onToast;
+
+  useEffect(() => {
+    activeJobIdRef.current = activeJobId;
+  }, [activeJobId]);
 
   useEffect(() => {
     const unsubJobs = generativeQueue.subscribeJobs((updatedJobs) => {
       setJobs(updatedJobs);
-      if (updatedJobs.length > 0 && !activeJobId) {
+      for (const job of updatedJobs) {
+        const prevStatus = prevJobStatusesRef.current.get(job.id);
+        if (prevStatus && prevStatus !== 'failed' && job.status === 'failed') {
+          onToastRef.current(
+            'Generation Failed',
+            job.error || 'Could not complete video generation. Credits refunded.',
+            'error'
+          );
+        }
+        prevJobStatusesRef.current.set(job.id, job.status);
+      }
+
+      if (updatedJobs.length > 0 && !activeJobIdRef.current) {
         setActiveJobId(updatedJobs[0].id);
         if (updatedJobs[0].outputVideoUrl) {
           setActiveDisplayUrl(updatedJobs[0].outputVideoUrl);
@@ -149,13 +169,15 @@ export const GenerativeAiStudio: React.FC<GenerativeAiStudioProps> = ({
       unsubCredits();
       unsubMode();
     };
-  }, [activeJobId]);
+  }, []);
 
   const activeJob = jobs.find((j) => j.id === activeJobId) || jobs[0];
 
   useEffect(() => {
-    if (activeJob?.outputVideoUrl) {
+    if (activeJob?.status === 'completed' && activeJob.outputVideoUrl) {
       setActiveDisplayUrl(activeJob.outputVideoUrl);
+    } else if (activeJob) {
+      setActiveDisplayUrl(null);
     }
   }, [activeJob]);
 
@@ -571,6 +593,14 @@ export const GenerativeAiStudio: React.FC<GenerativeAiStudioProps> = ({
                     Cancel
                   </button>
                 </div>
+              </div>
+            ) : activeJob?.status === 'failed' ? (
+              <div className="w-full max-w-md bg-rose-950/30 border border-rose-500/30 rounded-2xl p-6 text-center space-y-3">
+                <AlertCircle className="w-8 h-8 mx-auto text-rose-400" />
+                <div className="text-sm font-medium text-white">Generation failed</div>
+                <p className="text-xs text-rose-200/80">
+                  {activeJob.error || 'Could not complete video generation. Credits were refunded.'}
+                </p>
               </div>
             ) : activeDisplayUrl ? (
               <div className="w-full max-w-3xl flex flex-col items-center gap-4">

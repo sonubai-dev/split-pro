@@ -21,6 +21,14 @@ export interface ApiServerConfig {
 
 export function createApiServer(config: ApiServerConfig = {}) {
   const app = express();
+  app.set('trust proxy', 1);
+
+  const usingDefaultGpuSecret = !config.gpuWebhookSecret && !process.env.GPU_WEBHOOK_SECRET;
+  const usingDefaultBillingSecret = !config.billingWebhookSecret && !process.env.BILLING_WEBHOOK_SECRET;
+  if (usingDefaultGpuSecret || usingDefaultBillingSecret) {
+    console.warn('[VistaroAI API] Warning: using development fallback webhook secret(s). Set GPU_WEBHOOK_SECRET and BILLING_WEBHOOK_SECRET in production.');
+  }
+
   const gpuWebhookSecret =
     config.gpuWebhookSecret || process.env.GPU_WEBHOOK_SECRET || 'dev_gpu_webhook_secret_2026';
   const billingWebhookSecret =
@@ -28,7 +36,12 @@ export function createApiServer(config: ApiServerConfig = {}) {
 
   const creditManager = new ProductionCreditManager();
   const gpuQueue = new DistributedGpuQueue(creditManager);
-  const sseClients = new Set<Response>();
+  interface SseClient {
+    res: Response;
+    jobId?: string;
+    userId?: string;
+  }
+  const sseClients = new Set<SseClient>();
 
   // Capture rawBody for cryptographic HMAC webhook verification
   app.use(
@@ -40,9 +53,16 @@ export function createApiServer(config: ApiServerConfig = {}) {
     })
   );
 
+  const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)
+    : null;
+  if (!allowedOrigins) {
+    console.warn('[VistaroAI API] Warning: ALLOWED_ORIGINS not set; defaulting CORS origin to "*".');
+  }
+
   app.use(
     cors({
-      origin: process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : '*',
+      origin: allowedOrigins ?? '*',
       methods: ['GET', 'POST', 'OPTIONS'],
     })
   );
@@ -84,10 +104,16 @@ export function createApiServer(config: ApiServerConfig = {}) {
     skip: () => config.enableRateLimit === false,
   });
 
-  function broadcastSseEvent(eventName: string, payload: unknown) {
+  function broadcastSseEvent(eventName: string, payload: Record<string, any>) {
     const formatted = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const client of sseClients) {
-      client.write(formatted);
+      if (client.res.writableEnded) {
+        sseClients.delete(client);
+        continue;
+      }
+      if (client.jobId && payload.jobId && client.jobId !== payload.jobId) continue;
+      if (client.userId && payload.userId && client.userId !== payload.userId) continue;
+      client.res.write(formatted);
     }
   }
 
@@ -261,18 +287,23 @@ export function createApiServer(config: ApiServerConfig = {}) {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
 
-    sseClients.add(res);
+    const jobId = typeof req.query.jobId === 'string' && req.query.jobId ? req.query.jobId : undefined;
+    const userId = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : undefined;
+    const client: SseClient = { res, jobId, userId };
+    sseClients.add(client);
     telemetry.setActiveSseClients(sseClients.size);
 
     res.write(`event: connected\ndata: ${JSON.stringify({ status: 'listening', queueDepth: gpuQueue.getQueueLength() })}\n\n`);
 
     const keepAlive = setInterval(() => {
-      res.write(': ping\n\n');
+      if (!res.writableEnded) {
+        res.write(': ping\n\n');
+      }
     }, 25000);
 
     req.on('close', () => {
       clearInterval(keepAlive);
-      sseClients.delete(res);
+      sseClients.delete(client);
       telemetry.setActiveSseClients(sseClients.size);
     });
   });
@@ -298,7 +329,7 @@ export function createApiServer(config: ApiServerConfig = {}) {
       telemetry.recordJobFailed(15);
     }
 
-    broadcastSseEvent('job_progress', event);
+    broadcastSseEvent('job_progress', event as unknown as Record<string, any>);
     res.json({ received: true, processed: result.processed });
   });
 

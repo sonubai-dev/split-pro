@@ -1,8 +1,12 @@
 import fs from 'fs';
 import path from 'path';
+import http from 'http';
 import { runSeniorEngineeringAudit } from '../src/lib/seniorTestSuite';
 import { extractPosterFrameSafe } from '../src/lib/posterFrame';
 import { getUserCredits, syncCreditsToFirestore } from '../src/lib/firebase';
+import { generativeQueue } from '../src/services/queueEngine';
+import { createApiServer } from '../src/server/apiServer';
+import { ProductionCreditManager } from '../src/server/gpuWorkerPipeline';
 
 async function main() {
   console.log('====================================================');
@@ -45,6 +49,233 @@ async function main() {
     passed: rewriteOrderOk,
     durationMs: 0.1,
     details: `apiIdx=${apiIdx}, spaIdx=${spaIdx}`,
+  });
+
+  // Behavioral Review-Focus Tests
+  const origFetch = globalThis.fetch;
+  const origEventSource = (globalThis as any).EventSource;
+  const sampleParams = {
+    prompt: 'cinematic mountain sunrise',
+    negativePrompt: '',
+    mode: 'text-to-video' as const,
+    model: 'wan-2.1-ultra' as const,
+    aspectRatio: '16:9' as const,
+    durationSec: 5 as const,
+    fps: 24 as const,
+    resolution: '720p' as const,
+    seed: 101,
+    cameraMotion: { type: 'dolly_in' as const, speed: 1, intensity: 1, curve: 'ease-in-out' as const },
+  };
+
+  // Test 20: SSE drop reconnects once (even on CLOSED) then fails & refunds on 2nd drop
+  let ssePassed = false;
+  let sseDetails = '';
+  try {
+    const instances: any[] = [];
+    class MockEventSource {
+      url: string;
+      readyState = 1;
+      listeners: Record<string, Function[]> = {};
+      onerror: ((ev?: any) => void) | null = null;
+      closed = false;
+      constructor(url: string) {
+        this.url = url;
+        instances.push(this);
+      }
+      addEventListener(type: string, fn: Function) {
+        this.listeners[type] = this.listeners[type] || [];
+        this.listeners[type].push(fn);
+      }
+      close() {
+        this.closed = true;
+        this.readyState = 2;
+      }
+    }
+    (globalThis as any).EventSource = MockEventSource;
+    globalThis.fetch = (async () =>
+      ({ ok: true, status: 202, json: async () => ({ jobId: 'srv_sse_drop' }) } as any)) as any;
+
+    const q = new (generativeQueue.constructor as any)();
+    q.setApiBaseUrl('http://127.0.0.1:4999');
+    q.setOnlineMode(true);
+    const startBal = q.getCredits();
+    const res = q.submitJob(sampleParams);
+    await new Promise((r) => setTimeout(r, 30));
+    if (instances[0]) {
+      instances[0].readyState = 2; // EventSource.CLOSED
+      instances[0].onerror?.();
+    }
+    await new Promise((r) => setTimeout(r, 2200));
+    const reconnectedOnce = instances.length === 2;
+    if (instances[1]) {
+      instances[1].readyState = 2;
+      instances[1].onerror?.();
+    }
+    await new Promise((r) => setTimeout(r, 30));
+    const job = q.getJobs().find((j: any) => j.id === res.jobId);
+    ssePassed = reconnectedOnce && job?.status === 'failed' && q.getCredits() === startBal;
+    sseDetails = `instances=${instances.length}, status=${job?.status}, creditsRestored=${q.getCredits() === startBal}`;
+  } catch (e: any) {
+    sseDetails = e?.message || 'error';
+  } finally {
+    globalThis.fetch = origFetch;
+    (globalThis as any).EventSource = origEventSource;
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'SSE Drop Reconnects Once Then Fails & Refunds',
+    category: 'API',
+    passed: ssePassed,
+    durationMs: 2260,
+    details: sseDetails,
+  });
+
+  // Test 21: cancelJob in API mode aborts in-flight fetch & does not leak activeWorkers
+  let cancelApiPassed = false;
+  let cancelApiDetails = '';
+  try {
+    let fetchCount = 0;
+    globalThis.fetch = ((_url: string, init?: RequestInit) => {
+      fetchCount++;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      });
+    }) as any;
+    const q = new (generativeQueue.constructor as any)();
+    q.setApiBaseUrl('http://127.0.0.1:4999');
+    q.setOnlineMode(true);
+    const j1 = q.submitJob(sampleParams);
+    const j2 = q.submitJob(sampleParams);
+    await new Promise((r) => setTimeout(r, 20));
+    q.cancelJob(j1.jobId!);
+    q.cancelJob(j2.jobId!);
+    const j3 = q.submitJob(sampleParams);
+    await new Promise((r) => setTimeout(r, 30));
+    const job1 = q.getJobs().find((j: any) => j.id === j1.jobId);
+    cancelApiPassed = fetchCount === 3 && job1?.status === 'cancelled';
+    cancelApiDetails = `fetchCount=${fetchCount}, j1Status=${job1?.status}`;
+    if (j3.jobId) q.cancelJob(j3.jobId);
+  } catch (e: any) {
+    cancelApiDetails = e?.message || 'error';
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'API Mode cancelJob Aborts In-Flight Fetch Without Worker Leak',
+    category: 'API',
+    passed: cancelApiPassed,
+    durationMs: 50,
+    details: cancelApiDetails,
+  });
+
+  // Test 22: 422 policy error keeps onlineMode=true; network failure falls back to simulation
+  let httpSplitPassed = false;
+  let httpSplitDetails = '';
+  try {
+    const q = new (generativeQueue.constructor as any)();
+    q.setApiBaseUrl('http://127.0.0.1:4999');
+    q.setOnlineMode(true);
+    globalThis.fetch = (async () =>
+      ({ ok: false, status: 422, json: async () => ({ error: 'Policy blocked' }) } as any)) as any;
+    const j422 = q.submitJob(sampleParams);
+    await new Promise((r) => setTimeout(r, 30));
+    const stayedOnline = !q.isSimulationMode();
+    const job422 = q.getJobs().find((j: any) => j.id === j422.jobId);
+
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as any;
+    const jNet = q.submitJob(sampleParams);
+    await new Promise((r) => setTimeout(r, 30));
+    const fellBackOffline = q.isSimulationMode();
+    if (jNet.jobId) q.cancelJob(jNet.jobId);
+    httpSplitPassed = stayedOnline && job422?.status === 'failed' && fellBackOffline;
+    httpSplitDetails = `stayedOnlineOn422=${stayedOnline}, status422=${job422?.status}, fellBackOnNetErr=${fellBackOffline}`;
+  } catch (e: any) {
+    httpSplitDetails = e?.message || 'error';
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: '4xx Policy Errors Stay Online While Network Errors Fall Back',
+    category: 'API',
+    passed: httpSplitPassed,
+    durationMs: 60,
+    details: httpSplitDetails,
+  });
+
+  // Test 23: Auth switch isolates credit balances per user
+  let authIsolationPassed = false;
+  let authIsolationDetails = '';
+  try {
+    const q = new (generativeQueue.constructor as any)();
+    q.setUserId('user_alpha');
+    q.topUpCredits(50); // 300
+    q.setUserId('user_beta');
+    const betaCredits = q.getCredits();
+    authIsolationPassed = betaCredits === 250;
+    authIsolationDetails = `betaCredits=${betaCredits}`;
+  } catch (e: any) {
+    authIsolationDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Auth Switch Isolates Credits Between Users',
+    category: 'State',
+    passed: authIsolationPassed,
+    durationMs: 0.2,
+    details: authIsolationDetails,
+  });
+
+  // Test 24: Server starter credits for Firebase UID + trust proxy + SSE jobId scoping
+  let serverPassed = false;
+  let serverDetails = '';
+  try {
+    const cm = new ProductionCreditManager();
+    const starterForUid = cm.getBalance('firebase_uid_999');
+    const { app } = createApiServer({ enableRateLimit: false });
+    const trustProxy = app.get('trust proxy') === 1;
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+    const port = (srv.address() as any).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      const ac = new AbortController();
+      const sseRes = await fetch(`${baseUrl}/api/generations/stream?jobId=job_target`, {
+        signal: ac.signal,
+      });
+      const reader = sseRes.body!.getReader();
+      const genRes = await origFetch(`${baseUrl}/api/generations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: 'firebase_uid_999', prompt: 'ocean wave sunset' }),
+      });
+      const firstChunk = await Promise.race([
+        reader.read(),
+        new Promise<{ value: Uint8Array }>((r) =>
+          setTimeout(() => r({ value: new TextEncoder().encode('') }), 150)
+        ),
+      ]);
+      const text = new TextDecoder().decode(firstChunk.value || new Uint8Array());
+      ac.abort();
+      const leakedOtherJob = text.includes('event: job_queued');
+      serverPassed = starterForUid === 250 && trustProxy && genRes.status === 202 && !leakedOtherJob;
+      serverDetails = `starter=${starterForUid}, trustProxy=${trustProxy}, genStatus=${genRes.status}, scopedSse=${!leakedOtherJob}`;
+    } finally {
+      srv.close();
+    }
+  } catch (e: any) {
+    serverDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Server Starter Credits, Trust Proxy & Scoped SSE Events',
+    category: 'Security',
+    passed: serverPassed,
+    durationMs: 200,
+    details: serverDetails,
   });
 
   suite.allPassed = suite.results.every((r) => r.passed);
