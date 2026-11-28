@@ -40,6 +40,12 @@ rules_version = '2';
 //   - filename: string (required, 1-255 chars) - Name of exported archive or file
 //   - timestamp: timestamp (required, immutable on update) - Export generation timestamp
 //
+// Subcollection: users/{userId}/wallet/{walletId}
+// Document ID: Wallet document identifier
+// Fields:
+//   - credits: int (required, 0-1000000) - User credit balance
+//   - updatedAt: timestamp (optional) - Last wallet balance update timestamp
+//
 // Collection: admin_tokens/{tokenId}
 // Document ID: Cryptographic token identifier
 // Fields:
@@ -259,6 +265,16 @@ service cloud.firestore {
       return request.resource.data.timestamp == resource.data.timestamp;
     }
 
+    // Validate user wallet document schema
+    function isValidWallet(data) {
+      return data.keys().hasAll(['credits']) &&
+             data.keys().hasOnly(['credits', 'updatedAt']) &&
+             data.credits is int &&
+             data.credits >= 0 &&
+             data.credits <= 1000000 &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     // Validate managed admin token schema
     function isValidAdminToken(data) {
       return data.keys().hasAll(['token', 'status']) &&
@@ -323,6 +339,13 @@ service cloud.firestore {
       // Agent API Keys Subcollection: Strictly restricted to the owning user
       match /apiKeys/{keyId} {
         allow read, write: if isOwner(userId);
+      }
+
+      // Wallet Subcollection: Owner or Admin can read/create/update with schema validation; Admin-only delete
+      match /wallet/{walletId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if (isOwner(userId) || isAdmin()) && isValidWallet(request.resource.data);
+        allow delete: if isAdmin();
       }
     }
 

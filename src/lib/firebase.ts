@@ -28,21 +28,30 @@ import {
 } from 'firebase/firestore';
 
 // Client-side Firebase configuration loaded exclusively from secure environment variables
+const env: Record<string, string | undefined> =
+  typeof import.meta !== 'undefined' && (import.meta as any).env ? (import.meta as any).env : {};
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
+  apiKey: env.VITE_FIREBASE_API_KEY || '',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: env.VITE_FIREBASE_APP_ID || '',
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || '',
 };
 
-// Initialize Firebase App safely (singleton)
-export const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
+const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+// Initialize Firebase App safely (singleton; non-crashing in Node test environments without Vite env)
+export const app = hasFirebaseConfig
+  ? !getApps().length
+    ? initializeApp(firebaseConfig)
+    : getApp()
+  : (null as any);
 
 // Authentication instance
-export const auth = getAuth(app);
+export const auth = hasFirebaseConfig ? getAuth(app) : ({ currentUser: null } as any);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -50,9 +59,9 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 // NOTE: Per strict architecture guidelines, image binary files, uploads, and video blobs
 // are NEVER sent to Firebase Storage or Firestore. All image processing stays 100% in local memory/Canvas.
 // Firestore is used exclusively for lightweight user profile metadata and preferences.
-export const db = getFirestore(app);
+export const db = hasFirebaseConfig ? getFirestore(app) : (null as any);
 
-export const SUPER_ADMIN_EMAIL = import.meta.env.VITE_SUPER_ADMIN_EMAIL || '';
+export const SUPER_ADMIN_EMAIL = env.VITE_SUPER_ADMIN_EMAIL || '';
 
 /**
  * Check if a given user is the system Super Admin
@@ -449,6 +458,46 @@ export async function getAllUsersFromFirestore(): Promise<any[]> {
   } catch (err) {
     console.warn('Could not fetch users from Firestore:', err);
     return [];
+  }
+}
+
+const DEFAULT_STARTER_CREDITS = 250;
+
+/**
+ * Fetch user's AI generation credit balance from users/{uid}/wallet/credits
+ */
+export async function getUserCredits(uid: string): Promise<number> {
+  if (!uid || !db) return DEFAULT_STARTER_CREDITS;
+  try {
+    const walletRef = doc(db, 'users', uid, 'wallet', 'credits');
+    const snap = await getDoc(walletRef);
+    const data = snap.exists() ? snap.data() : null;
+    return typeof data?.credits === 'number' && data.credits >= 0
+      ? data.credits
+      : DEFAULT_STARTER_CREDITS;
+  } catch {
+    return DEFAULT_STARTER_CREDITS;
+  }
+}
+
+/**
+ * Persist user's AI generation credit balance to users/{uid}/wallet/credits (non-blocking)
+ */
+export async function syncCreditsToFirestore(uid: string, balance: number): Promise<void> {
+  if (!uid || !db) return;
+  try {
+    const walletRef = doc(db, 'users', uid, 'wallet', 'credits');
+    const clamped = Math.max(0, Math.min(1000000, Math.round(balance)));
+    await setDoc(
+      walletRef,
+      {
+        credits: clamped,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('[Vistaro] Firestore credit sync failed (non-blocking):', err);
   }
 }
 

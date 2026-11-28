@@ -1,5 +1,6 @@
 import { GenerationJob, GenerationParams, JobStatus } from '../types/generative';
 import { evaluatePromptSafety } from '../server/promptSafetyGuard';
+import { getUserCredits, syncCreditsToFirestore } from '../lib/firebase';
 
 type JobSubscriber = (jobs: GenerationJob[]) => void;
 type CreditSubscriber = (credits: number) => void;
@@ -22,16 +23,16 @@ class GenerativeQueueEngine {
   private modeSubscribers: Set<(isSimulation: boolean) => void> = new Set();
 
   constructor() {
-    // Load persisted state if available
-    if (typeof localStorage !== 'undefined') {
+    // Load persisted state if available in browser
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
       try {
-        const savedCredits = localStorage.getItem('vistaro_user_credits');
+        const savedCredits = window.localStorage.getItem('vistaro_user_credits');
         if (savedCredits) {
           const parsed = parseInt(savedCredits, 10);
           if (!isNaN(parsed)) this.userCredits = parsed;
         }
       } catch {
-        // localStorage not available (SSR/Node) — use default
+        // localStorage not available — use default
       }
     }
 
@@ -98,10 +99,25 @@ class GenerativeQueueEngine {
 
   public setUserId(uid: string | null): void {
     this.userId = uid;
+    if (uid) {
+      this.loadCreditsFromFirestore(uid);
+    }
   }
 
   public getUserId(): string | null {
     return this.userId;
+  }
+
+  private async loadCreditsFromFirestore(uid: string): Promise<void> {
+    try {
+      const remoteCredits = await getUserCredits(uid);
+      if (this.userId === uid) {
+        this.userCredits = remoteCredits;
+        this.notifyCredits(false);
+      }
+    } catch {
+      // Non-blocking fallback to existing local balance
+    }
   }
 
   // ── Existing public interface (unchanged) ────────────────────
@@ -131,15 +147,18 @@ class GenerativeQueueEngine {
     this.jobSubscribers.forEach((fn) => fn(list));
   }
 
-  private notifyCredits() {
-    if (typeof localStorage !== 'undefined') {
+  private notifyCredits(syncRemote = true) {
+    if (typeof window !== 'undefined' && typeof window.localStorage !== 'undefined') {
       try {
-        localStorage.setItem('vistaro_user_credits', this.userCredits.toString());
+        window.localStorage.setItem('vistaro_user_credits', this.userCredits.toString());
       } catch {
-        // SSR/Node — skip
+        // skip
       }
     }
     this.creditSubscribers.forEach((fn) => fn(this.userCredits));
+    if (syncRemote && this.userId) {
+      syncCreditsToFirestore(this.userId, this.userCredits).catch(() => {});
+    }
   }
 
   /**

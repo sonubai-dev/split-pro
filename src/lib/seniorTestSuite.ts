@@ -8,6 +8,7 @@ import { calculateAutoSplitGrid, formatSliceFilename, estimateMemoryUsageMB } fr
 import { runAutomatedSplitTestSuite, validateSliceCoverage } from './splitValidation';
 import { EditorSettings, PanelSlice } from '../types';
 import { generativeQueue } from '../services/queueEngine';
+import { getUserCredits, syncCreditsToFirestore } from './firebase';
 
 export interface AuditSuiteResult {
   testNumber: number;
@@ -301,6 +302,21 @@ export function runSeniorEngineeringAudit(): {
     passed: t12Passed,
     durationMs: +(performance.now() - t12Start).toFixed(2),
     details: `relativeOnline=${supportsRelativeOnline}, simFallback=${switchesToSimulation}, explicitUrl=${storesExplicitUrl}`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 13: Firestore Credit Sync Helpers Contract
+  // -------------------------------------------------------------
+  const t13Start = performance.now();
+  const hasCreditHelpers =
+    typeof getUserCredits === 'function' && typeof syncCreditsToFirestore === 'function';
+  results.push({
+    testNumber: 13,
+    name: 'Firestore Credit Sync Helpers Exported',
+    category: 'State',
+    passed: hasCreditHelpers,
+    durationMs: +(performance.now() - t13Start).toFixed(2),
+    details: `getUserCredits and syncCreditsToFirestore exported from firebase.ts`,
   });
 
   const totalDurationMs = +(performance.now() - startTime).toFixed(2);

@@ -10,6 +10,9 @@ const Dashboard = lazy(() => import('./components/Dashboard').then((m) => ({ def
 const MotionVideoStudio = lazy(() =>
   import('./components/MotionVideoStudio').then((m) => ({ default: m.MotionVideoStudio }))
 );
+const GenerativeAiStudio = lazy(() =>
+  import('./components/GenerativeAiStudio').then((m) => ({ default: m.GenerativeAiStudio }))
+);
 const EditorWorkspace = lazy(() =>
   import('./components/EditorWorkspace').then((m) => ({ default: m.EditorWorkspace }))
 );
@@ -35,10 +38,10 @@ const AdminPanelModal = lazy(() =>
 );
 
 const ViewLoadingFallback: React.FC = () => (
-  <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-white dark:bg-[#0B0F17]">
+  <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-[#FAFAFA] dark:bg-[#0A0A0A]">
     <div className="flex flex-col items-center gap-3">
-      <div className="w-8 h-8 border-2 border-[#E05D26] border-t-transparent rounded-full animate-spin"></div>
-      <span className="text-xs font-mono text-slate-500 dark:text-slate-400">Loading Studio View...</span>
+      <div className="w-8 h-8 border-2 border-[#0284C7] border-t-transparent rounded-full animate-spin"></div>
+      <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Loading Studio View...</span>
     </div>
   </div>
 );
@@ -51,6 +54,7 @@ import { ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
 import { createAndDownloadBatchZip } from './lib/exportUtils';
 import { incrementUserExportCount, saveExportMetadata } from './lib/firebase';
+import { generativeQueue } from './services/queueEngine';
 import {
   connectAgentBridge,
   disconnectAgentBridge,
@@ -95,9 +99,14 @@ export default function App() {
     logOut,
   } = useAuth();
 
+  // Keep generative queue synced with authenticated user's Firestore wallet
+  useEffect(() => {
+    generativeQueue.setUserId(user?.uid ?? null);
+  }, [user?.uid]);
+
   // Studio Auth Gate & Intent Preservation state
   interface PendingStudioIntent {
-    view: 'slicer' | 'video' | 'dashboard';
+    view: 'slicer' | 'video' | 'dashboard' | 'gen-studio';
     file?: File;
     files?: File[];
     sampleUrl?: string;
@@ -112,12 +121,12 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const { recentExports, addRecentExport, clearRecentExports } = useRecentExports();
   
-  // View routing: 'home' | 'dashboard' | 'slicer' | 'video'
-  const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'slicer' | 'video'>('home');
+  // View routing: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio'
+  const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio'>('home');
 
-  // Enforce Studio Auth Gate before accessing creative workspaces
+  // Studio access check (Firebase auth popup gate disabled for open studio testing)
   const requireAuth = useCallback(
-    (targetView: 'slicer' | 'video' | 'dashboard', intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
+    (_targetView: 'slicer' | 'video' | 'dashboard' | 'gen-studio', _intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
       if (userProfile?.status === 'suspended') {
         addToast(
           'Account Suspended',
@@ -126,19 +135,9 @@ export default function App() {
         );
         return false;
       }
-      if (!user) {
-        setPendingIntent({ view: targetView, ...intentData });
-        setAuthGatePrompt(
-          targetView === 'video'
-            ? 'Sign in or create a free account to enter Motion Video Studio and export high-fps MP4 video.'
-            : 'Sign in or create a free account to enter Precision Slicer Studio and export 8K Ultra-HD panels.'
-        );
-        setIsAuthOpen(true);
-        return false;
-      }
       return true;
     },
-    [user, userProfile, addToast]
+    [userProfile, addToast]
   );
   
   // Agent Access layer state
@@ -628,7 +627,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col font-sans transition-colors selection:bg-emerald-500 selection:text-white">
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0A0A0A] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans transition-colors selection:bg-[#0284C7] selection:text-white">
       {/* Hidden file input for programmatically opening file picker */}
       <input
         ref={hiddenFileInputRef}
@@ -711,7 +710,7 @@ export default function App() {
                 }
               }}
               onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
                   if (requireAuth(v)) setCurrentView(v);
                 } else {
                   setCurrentView(v);
@@ -750,7 +749,7 @@ export default function App() {
               recentExports={recentExports}
               onClearRecentExports={clearRecentExports}
               onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
                   if (requireAuth(v)) setCurrentView(v);
                 } else {
                   setCurrentView(v);
@@ -760,11 +759,25 @@ export default function App() {
             />
           )}
 
+          {currentView === 'gen-studio' && (
+            <GenerativeAiStudio
+              onBackToDashboard={() => setCurrentView('dashboard')}
+              onNavigate={(v) => {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
+                  if (requireAuth(v)) setCurrentView(v);
+                } else {
+                  setCurrentView(v);
+                }
+              }}
+              onToast={addToast}
+            />
+          )}
+
           {currentView === 'video' && (
             <MotionVideoStudio
               onBackToDashboard={() => setCurrentView('dashboard')}
               onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
                   if (requireAuth(v)) setCurrentView(v);
                 } else {
                   setCurrentView(v);
