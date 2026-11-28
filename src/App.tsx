@@ -123,6 +123,7 @@ export default function App() {
   
   // View routing: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio'
   const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio'>('home');
+  const [genStudioVideoUrl, setGenStudioVideoUrl] = useState<string | null>(null);
 
   // Studio access check (Firebase auth popup gate disabled for open studio testing)
   const requireAuth = useCallback(
@@ -770,6 +771,14 @@ export default function App() {
                 }
               }}
               onToast={addToast}
+              onImageForSlicer={(file) => {
+                loadImageFromFile(file);
+                setCurrentView('slicer');
+              }}
+              onVideoForMotionStudio={(url) => {
+                setGenStudioVideoUrl(url);
+                setCurrentView('video');
+              }}
             />
           )}
 
@@ -784,6 +793,7 @@ export default function App() {
                 }
               }}
               existingPanels={workspaceBridgeRef.current?.getPanels?.() || []}
+              initialVideoUrl={genStudioVideoUrl}
               onToast={addToast}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
               onExportSuccess={handleExportSuccess}

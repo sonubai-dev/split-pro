@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowLeft,
+  Scissors,
 } from 'lucide-react';
 import {
   GenerationMode,
@@ -27,11 +28,14 @@ import {
 } from '../types/generative';
 import { generativeQueue } from '../services/queueEngine';
 import { uploadAssetDirectToStorage } from '../lib/presignedUpload';
+import { extractPosterFrameSafe } from '../lib/posterFrame';
 
 interface GenerativeAiStudioProps {
   onBackToDashboard: () => void;
   onNavigate: (view: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio') => void;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
+  onImageForSlicer?: (file: File) => void;
+  onVideoForMotionStudio?: (url: string) => void;
 }
 
 const STYLE_PRESETS = [
@@ -92,6 +96,8 @@ export const GenerativeAiStudio: React.FC<GenerativeAiStudioProps> = ({
   onBackToDashboard,
   onNavigate,
   onToast,
+  onImageForSlicer,
+  onVideoForMotionStudio,
 }) => {
   const [jobs, setJobs] = useState<GenerationJob[]>([]);
   const [credits, setCredits] = useState<number>(generativeQueue.getCredits());
@@ -575,7 +581,7 @@ export const GenerativeAiStudio: React.FC<GenerativeAiStudioProps> = ({
                   loop
                   className="max-h-[480px] w-auto rounded-2xl border border-zinc-800 bg-black"
                 />
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
                   <a
                     href={activeDisplayUrl}
                     download={`vistaro_video_${Date.now()}.mp4`}
@@ -586,14 +592,34 @@ export const GenerativeAiStudio: React.FC<GenerativeAiStudioProps> = ({
                   </a>
                   <button
                     type="button"
+                    onClick={async () => {
+                      const frame = await extractPosterFrameSafe(activeDisplayUrl);
+                      if (frame) {
+                        onImageForSlicer?.(frame);
+                        onNavigate('slicer');
+                      } else {
+                        onToast(
+                          'Frame Extraction Failed',
+                          'Could not extract a frame from this video.',
+                          'error'
+                        );
+                      }
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[#E05D26]/15 hover:bg-[#E05D26]/25 border border-[#E05D26]/30 text-xs font-medium text-[#FF8A5B] inline-flex items-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Slice Frames</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
+                      onVideoForMotionStudio?.(activeDisplayUrl);
                       onNavigate('video');
-                      onToast('Opened timeline', 'You can now arrange clips and captions.', 'success');
                     }}
                     className="px-4 py-2 rounded-lg border border-zinc-700 hover:bg-zinc-800 text-xs font-medium text-zinc-200 inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     <Film className="w-3.5 h-3.5" />
-                    <span>Edit in timeline</span>
+                    <span>Open in Motion Studio</span>
                   </button>
                 </div>
               </div>

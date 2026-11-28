@@ -71,6 +71,7 @@ interface MotionVideoStudioProps {
   onBackToDashboard: () => void;
   onNavigate: (view: 'home' | 'dashboard' | 'slicer' | 'video') => void;
   existingPanels?: PanelSlice[];
+  initialVideoUrl?: string | null;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onOpenAdminPanel?: () => void;
   onExportSuccess?: (info: { filename: string; count: number; mode?: string; resolution?: string }) => void;
@@ -80,6 +81,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   onBackToDashboard,
   onNavigate,
   existingPanels = [],
+  initialVideoUrl,
   onToast,
   onOpenAdminPanel,
   onExportSuccess,
@@ -88,6 +90,14 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const audioInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number | null>(null);
+  const loadedInitialVideoRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (initialVideoUrl && loadedInitialVideoRef.current !== initialVideoUrl) {
+      loadedInitialVideoRef.current = initialVideoUrl;
+      onToast('Video Ready', 'AI-generated video loaded into Motion Studio.', 'success');
+    }
+  }, [initialVideoUrl, onToast]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   // Slides state

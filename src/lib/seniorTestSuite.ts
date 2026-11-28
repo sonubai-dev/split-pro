@@ -9,6 +9,7 @@ import { runAutomatedSplitTestSuite, validateSliceCoverage } from './splitValida
 import { EditorSettings, PanelSlice } from '../types';
 import { generativeQueue } from '../services/queueEngine';
 import { getUserCredits, syncCreditsToFirestore } from './firebase';
+import { extractPosterFrameSafe } from './posterFrame';
 
 export interface AuditSuiteResult {
   testNumber: number;
@@ -317,6 +318,20 @@ export function runSeniorEngineeringAudit(): {
     passed: hasCreditHelpers,
     durationMs: +(performance.now() - t13Start).toFixed(2),
     details: `getUserCredits and syncCreditsToFirestore exported from firebase.ts`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 14: Cross-Studio Poster Frame Utility Exported
+  // -------------------------------------------------------------
+  const t14Start = performance.now();
+  const hasPosterExtractor = typeof extractPosterFrameSafe === 'function';
+  results.push({
+    testNumber: 14,
+    name: 'Cross-Studio Poster Frame Utility Exported',
+    category: 'Video',
+    passed: hasPosterExtractor,
+    durationMs: +(performance.now() - t14Start).toFixed(2),
+    details: `extractPosterFrameSafe exported from src/lib/posterFrame.ts`,
   });
 
   const totalDurationMs = +(performance.now() - startTime).toFixed(2);
