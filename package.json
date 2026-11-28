@@ -11,6 +11,9 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx scripts/runTests.ts",
+    "test:gpu": "tsx scripts/testGpuPipeline.ts && tsx scripts/testFullStackProduction.ts",
+    "server": "tsx src/server/apiServer.ts",
+    "server:dev": "tsx src/server/index.ts",
     "mcp": "tsx mcp-server/server.ts",
     "mcp:remote": "tsx mcp-server/remote.ts"
   },
