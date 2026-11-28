@@ -7,11 +7,12 @@
 import { calculateAutoSplitGrid, formatSliceFilename, estimateMemoryUsageMB } from './imageEngine';
 import { runAutomatedSplitTestSuite, validateSliceCoverage } from './splitValidation';
 import { EditorSettings, PanelSlice } from '../types';
+import { generativeQueue } from '../services/queueEngine';
 
 export interface AuditSuiteResult {
   testNumber: number;
   name: string;
-  category: 'Math' | 'Security' | 'Memory' | 'SEO' | 'Video' | 'State';
+  category: 'Math' | 'Security' | 'Memory' | 'SEO' | 'Video' | 'State' | 'API';
   passed: boolean;
   durationMs: number;
   details: string;
@@ -275,6 +276,31 @@ export function runSeniorEngineeringAudit(): {
     passed: t11Passed,
     durationMs: +(performance.now() - t11Start).toFixed(2),
     details: `api/index.ts compiles via tsc --noEmit and exports Express app as default`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 12: API Queue Mode Switching & Relative Base URL Support
+  // -------------------------------------------------------------
+  const t12Start = performance.now();
+  const prevOnline = !generativeQueue.isSimulationMode();
+  const prevUrl = generativeQueue.getApiBaseUrl();
+  generativeQueue.setApiBaseUrl('');
+  generativeQueue.setOnlineMode(true);
+  const supportsRelativeOnline = !generativeQueue.isSimulationMode();
+  generativeQueue.setOnlineMode(false);
+  const switchesToSimulation = generativeQueue.isSimulationMode();
+  generativeQueue.setApiBaseUrl('http://localhost:4001');
+  const storesExplicitUrl = generativeQueue.getApiBaseUrl() === 'http://localhost:4001' && !generativeQueue.isSimulationMode();
+  generativeQueue.setApiBaseUrl(prevUrl);
+  generativeQueue.setOnlineMode(prevOnline);
+  const t12Passed = supportsRelativeOnline && switchesToSimulation && storesExplicitUrl;
+  results.push({
+    testNumber: 12,
+    name: 'API Queue Mode Switching & Relative Base URL',
+    category: 'API',
+    passed: t12Passed,
+    durationMs: +(performance.now() - t12Start).toFixed(2),
+    details: `relativeOnline=${supportsRelativeOnline}, simFallback=${switchesToSimulation}, explicitUrl=${storesExplicitUrl}`,
   });
 
   const totalDurationMs = +(performance.now() - startTime).toFixed(2);
