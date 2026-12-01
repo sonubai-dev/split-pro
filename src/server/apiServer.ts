@@ -11,10 +11,27 @@ import {
 } from './gpuWorkerPipeline.js';
 import { evaluatePromptSafety, sanitizeNegativePrompt } from './promptSafetyGuard.js';
 import { telemetry } from './observability.js';
+import {
+  ApiKeyManager,
+  AuthenticatedAgentRequest,
+  createApiKeyAuthMiddleware,
+  extractApiKey,
+} from './apiKeyService.js';
+import {
+  executeGatewayTool,
+  McpGatewayDeps,
+  mountMcpRoutes,
+} from './mcpGateway.js';
+import { getAgentManifest, getUnifiedOpenApiSpec } from './openApiGenerator.js';
 
 export interface ApiServerConfig {
   gpuWebhookSecret?: string;
   billingWebhookSecret?: string;
+  apiKeySecret?: string;
+  masterApiKey?: string;
+  keyPersistPath?: string;
+  allowPublicDemo?: boolean;
+  dispatchToBrowser?: (tool: string, args: Record<string, any>) => Promise<any>;
   enableRateLimit?: boolean;
   maxGenerationsPerMinute?: number;
 }
@@ -36,6 +53,12 @@ export function createApiServer(config: ApiServerConfig = {}) {
 
   const creditManager = new ProductionCreditManager();
   const gpuQueue = new DistributedGpuQueue(creditManager);
+  const apiKeyManager = new ApiKeyManager({
+    signingSecret: config.apiKeySecret,
+    masterApiKey: config.masterApiKey,
+    persistFilePath: config.keyPersistPath,
+  });
+  const allowPublicDemo = config.allowPublicDemo ?? process.env.VISTARO_PUBLIC_DEMO === 'true';
   interface SseClient {
     res: Response;
     jobId?: string;
@@ -63,7 +86,27 @@ export function createApiServer(config: ApiServerConfig = {}) {
   app.use(
     cors({
       origin: allowedOrigins ?? '*',
-      methods: ['GET', 'POST', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: [
+        'Origin',
+        'X-Requested-With',
+        'Content-Type',
+        'Accept',
+        'Authorization',
+        'X-API-Key',
+        'X-Vistaro-Key',
+        'X-Admin-Secret',
+        'X-Request-Id',
+        'Mcp-Session-Id',
+        'Mcp-Protocol-Version',
+        'Last-Event-ID',
+      ],
+      exposedHeaders: [
+        'Mcp-Session-Id',
+        'X-Request-Id',
+        'X-RateLimit-Limit',
+        'X-RateLimit-Remaining',
+      ],
     })
   );
 
@@ -366,7 +409,351 @@ export function createApiServer(config: ApiServerConfig = {}) {
     });
   });
 
-  return { app, creditManager, gpuQueue };
+  // =========================================================================
+  // 8. UNIVERSAL AGENT API GATEWAY, API KEY LIFECYCLE & MCP SERVER
+  // =========================================================================
+  const resolveServerUrl = (req: Request) => {
+    const host = req.get('host') || 'localhost:4001';
+    const proto = req.get('x-forwarded-proto') === 'https' || req.protocol === 'https' ? 'https' : 'http';
+    return `${proto}://${host}`;
+  };
+
+  const isKeyProvisionAuthorized = (req: Request, targetUserId?: string): boolean => {
+    const enforceAuth =
+      process.env.NODE_ENV === 'production' ||
+      process.env.VISTARO_REQUIRE_PROVISION_AUTH === 'true';
+    if (!enforceAuth) return true;
+
+    const adminSecret = process.env.VISTARO_ADMIN_SECRET;
+    const providedAdmin = req.headers['x-admin-secret'];
+    if (adminSecret && typeof providedAdmin === 'string') {
+      const a = Buffer.from(adminSecret, 'utf8');
+      const b = Buffer.from(providedAdmin, 'utf8');
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return true;
+      }
+    }
+
+    const token = extractApiKey(req);
+    if (token) {
+      const verified = apiKeyManager.verifyKey(token);
+      if (verified.valid && verified.record && apiKeyManager.hasScope(verified.record.scopes, 'admin')) {
+        return true;
+      }
+      // Accept unexpired Firebase ID token JWT matching targetUserId
+      if (token.startsWith('eyJ')) {
+        try {
+          const parts = token.split('.');
+          if (parts.length === 3) {
+            const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+            const nowSec = Math.floor(Date.now() / 1000);
+            const uid = payload.user_id || payload.sub;
+            if (typeof payload.exp === 'number' && payload.exp > nowSec && uid && (!targetUserId || uid === targetUserId)) {
+              return true;
+            }
+          }
+        } catch {
+          // Invalid JWT format
+        }
+      }
+    }
+
+    return false;
+  };
+
+  const mapGatewayErrorToHttp = (res: Response, err: any) => {
+    const msg = err?.message || 'Gateway operation failed';
+    if (msg.startsWith('Forbidden:')) {
+      res.status(403).json({ success: false, error: msg });
+      return;
+    }
+    if (msg.includes('not found')) {
+      res.status(404).json({ success: false, error: msg });
+      return;
+    }
+    if (msg.includes('Prompt rejected by safety guard')) {
+      res.status(422).json({ success: false, error: msg });
+      return;
+    }
+    if (msg.includes('Insufficient balance')) {
+      res.status(402).json({ success: false, error: msg });
+      return;
+    }
+    if (
+      msg.includes('Blocked unsafe') ||
+      msg.includes('Invalid') ||
+      msg.includes('Provide one of') ||
+      msg.includes('Only http and https') ||
+      msg.includes('required')
+    ) {
+      res.status(400).json({ success: false, error: msg });
+      return;
+    }
+    res.status(500).json({ success: false, error: msg });
+  };
+
+  const gatewayDeps: McpGatewayDeps = {
+    apiKeyManager,
+    creditManager,
+    gpuQueue,
+    gpuWebhookSecret,
+    allowPublicDemo,
+    dispatchToBrowser: config.dispatchToBrowser,
+    broadcastSseEvent,
+    getOpenApiSpec: (url) => getUnifiedOpenApiSpec(url),
+  };
+
+  const makeAuthContext = (req: AuthenticatedAgentRequest) => ({
+    userId: req.agentAuth!.userId,
+    scopes: req.agentAuth!.scopes,
+    keyId: req.agentAuth!.keyId,
+    baseUrl: resolveServerUrl(req),
+  });
+
+  // Discovery endpoints (public)
+  app.get('/api/openapi.json', (req: Request, res: Response) => {
+    res.json(getUnifiedOpenApiSpec(resolveServerUrl(req)));
+  });
+
+  app.get('/api/.well-known/ai-plugin.json', (req: Request, res: Response) => {
+    res.json(getAgentManifest(resolveServerUrl(req)));
+  });
+
+  app.get('/api/agent-manifest.json', (req: Request, res: Response) => {
+    res.json(getAgentManifest(resolveServerUrl(req)));
+  });
+
+  // API Key Lifecycle Management
+  app.post('/api/keys', (req: Request, res: Response) => {
+    const { name, userId = 'user_default', scopes, rateLimitPerMin } = req.body || {};
+    if (!isKeyProvisionAuthorized(req, String(userId))) {
+      res.status(403).json({
+        success: false,
+        error: 'Forbidden',
+        message: 'Key provisioning requires admin secret, Firebase ID token, or admin-scoped key in production.',
+      });
+      return;
+    }
+
+    const provisioned = apiKeyManager.createKey({ name, userId, scopes, rateLimitPerMin });
+    const serverUrl = resolveServerUrl(req);
+    telemetry.log('info', 'keys', 'Provisioned agent API key', {
+      keyId: provisioned.keyId,
+      userId: provisioned.userId,
+    });
+
+    res.status(201).json({
+      success: true,
+      ...provisioned,
+      mcpUrl: `${serverUrl}/api/mcp`,
+      mcpAuthUrl: `${serverUrl}/api/mcp?api_key=${encodeURIComponent(provisioned.key)}`,
+      mcpSseUrl: `${serverUrl}/api/mcp/sse`,
+      openApiUrl: `${serverUrl}/api/openapi.json`,
+      manifestUrl: `${serverUrl}/api/.well-known/ai-plugin.json`,
+    });
+  });
+
+  app.get('/api/keys', (req: Request, res: Response) => {
+    const userId = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : undefined;
+    if (!isKeyProvisionAuthorized(req, userId)) {
+      res.status(403).json({ success: false, error: 'Forbidden' });
+      return;
+    }
+    res.json({
+      success: true,
+      keys: apiKeyManager.listKeys(userId),
+    });
+  });
+
+  const handleRevokeKey = (req: Request, res: Response) => {
+    const keyId = String(req.params.keyId || '');
+    const userId = typeof req.body?.userId === 'string' ? req.body.userId : undefined;
+    if (!isKeyProvisionAuthorized(req, userId)) {
+      res.status(403).json({ success: false, error: 'Forbidden' });
+      return;
+    }
+    const result = apiKeyManager.revokeKey(keyId, userId);
+    if (!result.revoked) {
+      const code = result.reason?.startsWith('Forbidden') ? 403 : 404;
+      res.status(code).json({ success: false, error: result.reason || 'Key not found' });
+      return;
+    }
+    res.json({ success: true, revoked: true, keyId, record: result.record });
+  };
+  app.post('/api/keys/:keyId/revoke', handleRevokeKey);
+  app.delete('/api/keys/:keyId', handleRevokeKey);
+
+  // Mount Streamable HTTP (/api/mcp) & Legacy SSE (/api/mcp/sse) MCP Server
+  mountMcpRoutes(app, gatewayDeps);
+
+  // Versioned REST Agent Gateway (/api/v1/*)
+  const requireRead = createApiKeyAuthMiddleware(apiKeyManager, { requiredScope: 'mcp:read', allowPublicDemo });
+  const requireWrite = createApiKeyAuthMiddleware(apiKeyManager, { requiredScope: 'mcp:write', allowPublicDemo });
+  const requireSlicer = createApiKeyAuthMiddleware(apiKeyManager, { requiredScope: 'slicer:write', allowPublicDemo });
+  const requireGen = createApiKeyAuthMiddleware(apiKeyManager, { requiredScope: 'generations:write', allowPublicDemo });
+
+  app.get('/api/v1/whoami', requireRead, (req: AuthenticatedAgentRequest, res: Response) => {
+    const auth = req.agentAuth!;
+    res.json({
+      valid: true,
+      keyId: auth.keyId,
+      userId: auth.userId,
+      scopes: auth.scopes,
+      isMaster: auth.isMaster,
+      rateLimitPerMin: auth.rateLimitPerMin,
+      credits: creditManager.getBalance(auth.userId),
+    });
+  });
+
+  app.get('/api/v1/capabilities', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_get_capabilities', {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.get('/api/v1/credits', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_get_credits', {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, ...data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/images/inspect', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_inspect_image', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/slicer/suggest', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_suggest_layouts', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/slicer/calculate', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_calculate_slices', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/slicer/slice-svg', requireSlicer, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_slice_storyboard_grid', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/motion/plan', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_plan_motion_video', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/generations', requireGen, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      // Strictly bind generation ownership & credits to req.agentAuth.userId (ignores body.userId)
+      const data = await executeGatewayTool('vistaro_generate_ai_video', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.status(202).json({ success: true, ...data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.get('/api/v1/generations/:jobId', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool(
+        'vistaro_get_generation_status',
+        { jobId: req.params.jobId },
+        gatewayDeps,
+        makeAuthContext(req)
+      );
+      res.json({ success: true, data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/generations/:jobId/cancel', requireGen, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool(
+        'vistaro_cancel_generation',
+        { jobId: req.params.jobId },
+        gatewayDeps,
+        makeAuthContext(req)
+      );
+      res.json({ success: true, ...data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  app.post('/api/v1/uploads/presign', requireWrite, async (req: AuthenticatedAgentRequest, res: Response) => {
+    try {
+      const data = await executeGatewayTool('vistaro_create_presigned_upload', req.body || {}, gatewayDeps, makeAuthContext(req));
+      res.json({ success: true, ...data });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  const GATEWAY_TOOL_SET = new Set([
+    'vistaro_get_capabilities',
+    'vistaro_inspect_image',
+    'vistaro_suggest_layouts',
+    'vistaro_calculate_slices',
+    'vistaro_slice_storyboard_grid',
+    'vistaro_plan_motion_video',
+    'vistaro_generate_ai_video',
+    'vistaro_get_generation_status',
+    'vistaro_cancel_generation',
+    'vistaro_get_credits',
+    'vistaro_create_presigned_upload',
+    'vistaro_browser_dispatch',
+  ]);
+
+  app.post('/api/v1/tools/execute', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const { tool, args } = req.body || {};
+    if (!tool || typeof tool !== 'string') {
+      res.status(400).json({ success: false, error: 'Missing required field: tool' });
+      return;
+    }
+
+    try {
+      const isDirectGatewayTool = GATEWAY_TOOL_SET.has(tool);
+      const targetTool = isDirectGatewayTool ? tool : 'vistaro_browser_dispatch';
+      const targetArgs = isDirectGatewayTool ? (args || {}) : { tool, args: args || {} };
+      const data = await executeGatewayTool(targetTool, targetArgs, gatewayDeps, makeAuthContext(req));
+      res.json({
+        success: data?.success !== false,
+        tool,
+        data,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err) {
+      mapGatewayErrorToHttp(res, err);
+    }
+  });
+
+  return { app, creditManager, gpuQueue, apiKeyManager };
 }
 
 // Start standalone server when executed directly

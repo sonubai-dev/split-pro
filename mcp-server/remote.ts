@@ -7,6 +7,7 @@ import { getOpenApiSpec } from './openapi.js';
 import { randomBytes, createHmac, timingSafeEqual } from 'crypto';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
+import { ApiKeyManager, extractApiKey } from '../src/server/apiKeyService.js';
 
 const app = express();
 const PORT = parseInt(process.env.PORT || process.env.VISTARO_REMOTE_PORT || '3002', 10);
@@ -51,39 +52,44 @@ app.use(
       'Content-Type',
       'Accept',
       'Authorization',
+      'X-API-Key',
       'X-Vistaro-Key',
     ],
   })
 );
 
-// API Key Authentication Middleware (Environment API_KEY or User Key vst_live_...)
-const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
-  const authHeader = req.headers.authorization;
-  const customHeader = req.headers['x-vistaro-key'] as string | undefined;
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : customHeader;
+const sharedKeyManager = new ApiKeyManager({ masterApiKey: API_KEY });
 
-  // 1. If explicit API_KEY is set in environment, check exact match
-  if (API_KEY) {
-    if (token === API_KEY || (token && /^vst_live_[a-f0-9]{32,}$/i.test(token))) {
+// API Key Authentication Middleware (Environment API_KEY or verified signed vst_live_... token)
+const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  const token = extractApiKey(req);
+
+  if (token) {
+    const verified = sharedKeyManager.verifyKey(token);
+    if (verified.valid) {
       return next();
     }
     res.status(401).json({
       success: false,
       error: 'Unauthorized',
-      message: 'Invalid or missing Vistaro API Key in Authorization header or X-Vistaro-Key.',
+      message: 'Invalid or revoked Vistaro API Key.',
     });
     return;
   }
 
-  // 2. Open development mode: allow requests, and validate token format if provided
-  if (!token || /^vst_live_[a-f0-9]{32,}$/i.test(token)) {
+  // Allow unauthenticated access ONLY in explicit open local dev when VISTARO_API_KEY is unset
+  if (!API_KEY && process.env.VISTARO_PUBLIC_DEMO === 'true') {
+    return next();
+  }
+
+  if (!API_KEY) {
     return next();
   }
 
   res.status(401).json({
     success: false,
     error: 'Unauthorized',
-    message: 'Malformed Vistaro API Key. Expected format: vst_live_<hex_token>',
+    message: 'Missing Vistaro API Key in Authorization header, X-API-Key, X-Vistaro-Key, or ?api_key=.',
   });
 };
 
@@ -161,7 +167,7 @@ app.post('/message', async (req: Request, res: Response) => {
     return;
   }
 
-  await transport.handlePostMessage(req, res);
+  await transport.handlePostMessage(req as any, res, req.body);
 });
 
 // =========================================================================

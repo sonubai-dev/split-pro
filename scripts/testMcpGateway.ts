@@ -16,6 +16,7 @@ import {
 } from '../src/server/agentGateway.js';
 import { ProductionCreditManager, DistributedGpuQueue } from '../src/server/gpuWorkerPipeline.js';
 import { mountMcpRoutes } from '../src/server/mcpGateway.js';
+import { createApiServer } from '../src/server/apiServer.js';
 
 async function testTask1ApiKeyService() {
   console.log('\n--- TASK 1: API KEY SERVICE & AUTH MIDDLEWARE TESTS ---');
@@ -458,10 +459,188 @@ async function testTask3McpServer() {
   console.log('✅ Task 3 Tests Passed!\n');
 }
 
+async function testTask4UnifiedGatewayAndOpenApi() {
+  console.log('--- TASK 4: UNIFIED API GATEWAY, OPENAPI 3.1.0, KEYS LIFECYCLE & REST /api/v1/* TESTS ---');
+
+  const { app, creditManager } = createApiServer({
+    enableRateLimit: false,
+    apiKeySecret: 'task4_signing_secret_2026',
+  });
+
+  const srv = http.createServer(app);
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const baseUrl = `http://127.0.0.1:${(srv.address() as any).port}`;
+
+  try {
+    // 1. OpenAPI 3.1.0 Spec Discovery
+    const specRes = await fetch(`${baseUrl}/api/openapi.json`);
+    assert.equal(specRes.status, 200);
+    const spec = await specRes.json();
+    assert.equal(spec.openapi, '3.1.0');
+    assert.ok(spec.components?.securitySchemes?.BearerAuth, 'Missing BearerAuth scheme');
+    assert.ok(spec.paths?.['/api/v1/slicer/calculate'], 'Missing slicer/calculate path in OpenAPI');
+    assert.ok(spec.paths?.['/api/v1/slicer/slice-svg'], 'Missing slicer/slice-svg path in OpenAPI');
+    assert.ok(spec.paths?.['/api/v1/generations'], 'Missing generations path in OpenAPI');
+    assert.ok(spec.paths?.['/api/mcp'], 'Missing /api/mcp path in OpenAPI');
+
+    // 2. Discovery AI Plugin Manifest
+    const manifestRes = await fetch(`${baseUrl}/api/.well-known/ai-plugin.json`);
+    assert.equal(manifestRes.status, 200);
+    const manifest = await manifestRes.json();
+    assert.ok(manifest.endpoints?.mcp_streamable_http?.endsWith('/api/mcp'));
+    assert.ok(manifest.endpoints?.openapi?.endsWith('/api/openapi.json'));
+
+    // 3. Provision key via POST /api/keys
+    const provisionRes = await fetch(`${baseUrl}/api/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Gateway Agent Key',
+        userId: 'user_gateway_01',
+        scopes: ['mcp:read', 'mcp:write', 'slicer:write', 'generations:write'],
+      }),
+    });
+    assert.equal(provisionRes.status, 201);
+    const provisioned = await provisionRes.json();
+    assert.ok(provisioned.key?.startsWith('vst_live_'), 'Expected vst_live_ key from /api/keys');
+    assert.ok(provisioned.mcpAuthUrl?.includes('api_key='), 'Expected mcpAuthUrl');
+
+    // 4. GET /api/keys returns masked record without raw key
+    const listKeysRes = await fetch(`${baseUrl}/api/keys?userId=user_gateway_01`);
+    assert.equal(listKeysRes.status, 200);
+    const listKeysJson = await listKeysRes.json();
+    assert.equal(listKeysJson.keys.length, 1);
+    assert.equal(listKeysJson.keys[0].key, undefined, 'GET /api/keys must never leak raw secret');
+    assert.equal(listKeysJson.keys[0].keyId, provisioned.keyId);
+
+    // 5. Reject missing & forged keys on /api/v1/whoami
+    const unauthWhoami = await fetch(`${baseUrl}/api/v1/whoami`);
+    assert.equal(unauthWhoami.status, 401);
+
+    const forgedWhoami = await fetch(`${baseUrl}/api/v1/whoami`, {
+      headers: { Authorization: `Bearer vst_live_${'b'.repeat(48)}` },
+    });
+    assert.equal(forgedWhoami.status, 401);
+
+    const validWhoami = await fetch(`${baseUrl}/api/v1/whoami`, {
+      headers: { Authorization: `Bearer ${provisioned.key}` },
+    });
+    assert.equal(validWhoami.status, 200);
+    const whoamiJson = await validWhoami.json();
+    assert.equal(whoamiJson.valid, true);
+    assert.equal(whoamiJson.userId, 'user_gateway_01');
+    assert.equal(whoamiJson.credits, 250);
+
+    // 6. SSRF rejection on POST /api/v1/images/inspect
+    const ssrfRes = await fetch(`${baseUrl}/api/v1/images/inspect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': provisioned.key,
+      },
+      body: JSON.stringify({ url: 'http://127.0.0.1:4001/api/health' }),
+    });
+    assert.equal(ssrfRes.status, 400);
+
+    // 7. SVG Storyboard Slicing + ZIP via REST Gateway
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800"><rect width="1200" height="800" fill="#111"/></svg>`;
+    const sliceRes = await fetch(`${baseUrl}/api/v1/slicer/slice-svg`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': provisioned.key,
+      },
+      body: JSON.stringify({ svgContent: svg, rows: 2, columns: 2, includeZipBase64: true }),
+    });
+    assert.equal(sliceRes.status, 200);
+    const sliceJson = await sliceRes.json();
+    assert.equal(sliceJson.data.totalPanels, 4);
+    assert.ok(sliceJson.data.zipBase64);
+
+    // 8. Generation Ownership Isolation (cannot spoof victim userId) + Status + Cancel Refund
+    creditManager.setBalance('victim_user', 500);
+    const genRes = await fetch(`${baseUrl}/api/v1/generations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${provisioned.key}`,
+      },
+      body: JSON.stringify({
+        userId: 'victim_user', // spoof attempt
+        prompt: 'High speed cyber drone flight through neon mist',
+        durationSeconds: 5,
+      }),
+    });
+    assert.equal(genRes.status, 202);
+    const genData = await genRes.json();
+    assert.equal(genData.userId, 'user_gateway_01', 'Must attribute job strictly to verified key owner');
+    assert.equal(creditManager.getBalance('victim_user'), 500, 'Victim credits must never be touched');
+    assert.equal(creditManager.getBalance('user_gateway_01'), 235);
+
+    const statusRes = await fetch(`${baseUrl}/api/v1/generations/${genData.jobId}`, {
+      headers: { 'X-API-Key': provisioned.key },
+    });
+    assert.equal(statusRes.status, 200);
+    const statusJson = await statusRes.json();
+    assert.equal(statusJson.data.status, 'queued');
+
+    const cancelRes = await fetch(`${baseUrl}/api/v1/generations/${genData.jobId}/cancel`, {
+      method: 'POST',
+      headers: { 'X-API-Key': provisioned.key },
+    });
+    assert.equal(cancelRes.status, 200);
+    assert.equal(creditManager.getBalance('user_gateway_01'), 250);
+
+    // 9. Unified RPC /api/v1/tools/execute
+    const rpcRes = await fetch(`${baseUrl}/api/v1/tools/execute`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': provisioned.key,
+      },
+      body: JSON.stringify({
+        tool: 'vistaro_plan_motion_video',
+        args: { slideCount: 4, fps: 30, aspectRatio: '9:16' },
+      }),
+    });
+    assert.equal(rpcRes.status, 200);
+    const rpcJson = await rpcRes.json();
+    assert.equal(rpcJson.data.slides.length, 4);
+
+    // 10. Revoke key blocks BOTH REST /api/v1/whoami AND MCP /api/mcp immediately
+    const revokeRes = await fetch(`${baseUrl}/api/keys/${provisioned.keyId}/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    assert.equal(revokeRes.status, 200);
+
+    const afterRevokeWhoami = await fetch(`${baseUrl}/api/v1/whoami`, {
+      headers: { Authorization: `Bearer ${provisioned.key}` },
+    });
+    assert.equal(afterRevokeWhoami.status, 401);
+
+    const afterRevokeMcp = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${provisioned.key}`,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    });
+    assert.equal(afterRevokeMcp.status, 401);
+  } finally {
+    srv.close();
+  }
+
+  console.log('✅ Task 4 Tests Passed!\n');
+}
+
 async function main() {
   await testTask1ApiKeyService();
   await testTask2HeadlessGateway();
   await testTask3McpServer();
+  await testTask4UnifiedGatewayAndOpenApi();
 }
 
 main().catch((err) => {

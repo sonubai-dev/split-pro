@@ -1,19 +1,27 @@
+import { getUnifiedOpenApiSpec } from '../src/server/openApiGenerator.js';
+
+export { getUnifiedOpenApiSpec };
+
 export function getOpenApiSpec(serverUrl = 'http://localhost:3002') {
+  const unified = getUnifiedOpenApiSpec(serverUrl);
   return {
     openapi: '3.1.0',
     info: {
       title: 'VistaroAI Studio Automation API',
       description:
-        'OpenAI Custom GPT Action Schema & REST bridge to operate VistaroAI high-resolution image slicer and motion video studio directly from ChatGPT.',
-      version: '1.0.0',
+        'OpenAI Custom GPT Action Schema & REST bridge to operate VistaroAI high-resolution image slicer, headless storyboard slicer, AI video queue, and motion studio directly from any agent.',
+      version: '2.0.0',
     },
     servers: [
       {
         url: serverUrl,
-        description: 'VistaroAI MCP Remote Bridge Server',
+        description: 'VistaroAI MCP & Agent Gateway Server',
       },
     ],
+    components: unified.components,
+    security: unified.security,
     paths: {
+      ...unified.paths,
       '/api/v1/workspace/state': {
         get: {
           operationId: 'getWorkspaceState',
