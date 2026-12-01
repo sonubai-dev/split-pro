@@ -15,6 +15,7 @@ import {
   planMotionVideoHeadless,
 } from '../src/server/agentGateway.js';
 import { ProductionCreditManager, DistributedGpuQueue } from '../src/server/gpuWorkerPipeline.js';
+import { mountMcpRoutes } from '../src/server/mcpGateway.js';
 
 async function testTask1ApiKeyService() {
   console.log('\n--- TASK 1: API KEY SERVICE & AUTH MIDDLEWARE TESTS ---');
@@ -280,9 +281,187 @@ async function testTask2HeadlessGateway() {
   console.log('✅ Task 2 Tests Passed!\n');
 }
 
+async function testTask3McpServer() {
+  console.log('--- TASK 3: MCP STREAMABLE HTTP & LEGACY SSE SERVER TESTS ---');
+
+  const keyManager = new ApiKeyManager({ signingSecret: 'mcp_test_secret_2026' });
+  const creditManager = new ProductionCreditManager();
+  const gpuQueue = new DistributedGpuQueue(creditManager);
+
+  const readOnlyKey = keyManager.createKey({
+    name: 'Read Only Agent',
+    userId: 'user_mcp_ro',
+    scopes: ['mcp:read'],
+  });
+  const fullKey = keyManager.createKey({
+    name: 'Full Studio Agent',
+    userId: 'user_mcp_rw',
+    scopes: ['mcp:read', 'mcp:write', 'slicer:write', 'generations:write'],
+  });
+
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+  mountMcpRoutes(app, {
+    apiKeyManager: keyManager,
+    creditManager,
+    gpuQueue,
+    gpuWebhookSecret: 'dev_gpu_webhook_secret_2026',
+  });
+
+  const srv = http.createServer(app);
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const baseUrl = `http://127.0.0.1:${(srv.address() as any).port}`;
+
+  try {
+    // 1. Unauthenticated /api/mcp rejected with 401
+    const unauthRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    // 2. MCP initialize via ?api_key= query URL
+    const initRes = await fetch(`${baseUrl}/api/mcp?api_key=${encodeURIComponent(fullKey.key)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-03-26',
+          capabilities: {},
+          clientInfo: { name: 'test-mcp-client', version: '1.0.0' },
+        },
+      }),
+    });
+    assert.equal(initRes.status, 200);
+    const initJson = await initRes.json();
+    assert.equal(initJson.result?.serverInfo?.name, 'vistaro-ai-gateway');
+
+    // 3. MCP tools/list via Bearer header returns registered tools
+    const listRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Authorization: `Bearer ${fullKey.key}`,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+    });
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    const toolNames = (listJson.result?.tools || []).map((t: any) => t.name);
+    assert.ok(toolNames.includes('vistaro_calculate_slices'), 'Missing vistaro_calculate_slices tool');
+    assert.ok(toolNames.includes('vistaro_generate_ai_video'), 'Missing vistaro_generate_ai_video tool');
+    assert.ok(toolNames.includes('vistaro_slice_storyboard_grid'), 'Missing vistaro_slice_storyboard_grid tool');
+
+    // 4. MCP tools/call headless vistaro_calculate_slices (zero open browsers!)
+    const callSliceRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${fullKey.key}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'tools/call',
+        params: {
+          name: 'vistaro_calculate_slices',
+          arguments: { width: 3240, height: 1350, splitMode: 'vertical', parts: 3 },
+        },
+      }),
+    });
+    assert.equal(callSliceRes.status, 200);
+    const sliceRpc = await callSliceRes.json();
+    assert.equal(sliceRpc.result?.isError, undefined);
+    const parsedSlicePayload = JSON.parse(sliceRpc.result.content[0].text);
+    assert.equal(parsedSlicePayload.totalSlices, 3);
+    assert.equal(parsedSlicePayload.coverage.valid, true);
+
+    // 5. MCP tools/call vistaro_generate_ai_video enforces generations:write scope
+    const forbiddenGenRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'X-API-Key': readOnlyKey.key,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: {
+          name: 'vistaro_generate_ai_video',
+          arguments: { prompt: 'Cyberpunk city flythrough at dusk' },
+        },
+      }),
+    });
+    assert.equal(forbiddenGenRes.status, 200);
+    const forbiddenRpc = await forbiddenGenRes.json();
+    assert.equal(forbiddenRpc.result?.isError, true, 'Read-only key must be denied generation');
+    assert.ok(
+      forbiddenRpc.result.content[0].text.includes('generations:write'),
+      'Expected scope error message'
+    );
+    assert.equal(creditManager.getBalance('user_mcp_ro'), 250, 'No credits debited on denied call');
+
+    // 6. MCP tools/call vistaro_generate_ai_video succeeds for fullKey and debits key owner
+    const okGenRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        'X-API-Key': fullKey.key,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'tools/call',
+        params: {
+          name: 'vistaro_generate_ai_video',
+          arguments: { prompt: 'Futuristic coffee espresso swirl macro animation' },
+        },
+      }),
+    });
+    assert.equal(okGenRes.status, 200);
+    const okGenRpc = await okGenRes.json();
+    assert.equal(okGenRpc.result?.isError, undefined);
+    const genOut = JSON.parse(okGenRpc.result.content[0].text);
+    assert.ok(genOut.jobId, 'jobId missing from MCP generation output');
+    assert.equal(creditManager.getBalance('user_mcp_rw'), 235, 'Credits must debit from verified key userId');
+
+    // 7. Legacy SSE endpoint issues session endpoint event when authenticated
+    const ac = new AbortController();
+    const sseRes = await fetch(`${baseUrl}/api/mcp/sse?api_key=${encodeURIComponent(fullKey.key)}`, {
+      signal: ac.signal,
+    });
+    assert.equal(sseRes.status, 200);
+    const reader = sseRes.body!.getReader();
+    const first = await reader.read();
+    const sseChunk = new TextDecoder().decode(first.value);
+    ac.abort();
+    assert.ok(sseChunk.includes('/api/mcp/message?sessionId='), 'Legacy SSE must emit endpoint URL');
+  } finally {
+    srv.close();
+  }
+
+  console.log('✅ Task 3 Tests Passed!\n');
+}
+
 async function main() {
   await testTask1ApiKeyService();
   await testTask2HeadlessGateway();
+  await testTask3McpServer();
 }
 
 main().catch((err) => {

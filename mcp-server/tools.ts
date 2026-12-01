@@ -1,6 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { dispatchToBrowser } from './bridge.js';
+import {
+  calculateSlicesHeadless,
+  inspectImageSource,
+  planMotionVideoHeadless,
+  sliceSvgStoryboardHeadless,
+} from '../src/server/agentGateway.js';
 
 export interface ToolDefinition {
   name: string;
@@ -200,6 +206,65 @@ export const toolsCatalog: ToolDefinition[] = [
         .describe('List of sequential tool steps to execute'),
     },
     handler: async (args: any) => dispatchToBrowser('batch_pipeline', args),
+  },
+  {
+    name: 'vistaro_inspect_image',
+    description:
+      'Inspect image or SVG dimensions, aspect ratio, format, and layout presets headlessly without needing a connected browser window.',
+    schema: {
+      base64: z.string().optional().describe('Base64 image data or data URI'),
+      url: z.string().optional().describe('Public HTTP/HTTPS image URL'),
+      svgContent: z.string().optional().describe('Raw SVG markup string'),
+    },
+    handler: async (args: any) => inspectImageSource(args || {}),
+  },
+  {
+    name: 'vistaro_calculate_slices',
+    description:
+      'Compute lossless sub-pixel slicing coordinates and zero-gap coverage verification headlessly.',
+    schema: {
+      width: z.number().min(1),
+      height: z.number().min(1),
+      splitMode: z.enum(['grid', 'vertical', 'horizontal', 'custom', 'auto']).optional(),
+      rows: z.number().min(1).max(20).optional(),
+      columns: z.number().min(1).max(20).optional(),
+      parts: z.number().min(1).max(50).optional(),
+      preset: z.string().optional(),
+      namingPrefix: z.string().optional(),
+      outputFormat: z.enum(['png', 'jpeg', 'webp']).optional(),
+    },
+    handler: async (args: any) => calculateSlicesHeadless(args),
+  },
+  {
+    name: 'vistaro_slice_storyboard_grid',
+    description:
+      'Slice an SVG storyboard into standalone numbered panel SVGs and optional base64 ZIP archive headlessly.',
+    schema: {
+      svgContent: z.string(),
+      splitMode: z.enum(['grid', 'vertical', 'horizontal', 'auto']).optional(),
+      rows: z.number().min(1).max(20).optional(),
+      columns: z.number().min(1).max(20).optional(),
+      parts: z.number().min(1).max(20).optional(),
+      includeZipBase64: z.boolean().optional(),
+      prefix: z.string().optional(),
+    },
+    handler: async (args: any) => sliceSvgStoryboardHeadless(args),
+  },
+  {
+    name: 'vistaro_plan_motion_video',
+    description:
+      'Build a validated Ken Burns motion reel timeline specification headlessly.',
+    schema: {
+      slideCount: z.number().min(1).max(30),
+      fps: z.number().min(12).max(60).optional(),
+      durationPerSlide: z.number().min(0.5).max(15).optional(),
+      motionPreset: z
+        .enum(['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'ken_burns_mix', 'none'])
+        .optional(),
+      zoomFactor: z.number().min(1).max(5).optional(),
+      aspectRatio: z.enum(['16:9', '9:16', '1:1', '4:5']).optional(),
+    },
+    handler: async (args: any) => planMotionVideoHeadless(args),
   },
 ];
 
