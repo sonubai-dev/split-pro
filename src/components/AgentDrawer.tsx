@@ -80,12 +80,30 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
 
   const [isMcpLive, setIsMcpLive] = useState(false);
 
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
+  const publicOrigin =
+    apiBase || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
+  const mcpStreamUrl = `${publicOrigin}/api/mcp`;
+  const mcpSseUrl = `${publicOrigin}/api/mcp/sse`;
+  const openApiUrl = `${publicOrigin}/api/openapi.json`;
+
   // Agent API Key state
   const [apiKey, setApiKey] = useState<string | null>(() => {
     return typeof window !== 'undefined' ? localStorage.getItem('vistaro_agent_api_key') : null;
   });
+  const [apiKeyId, setApiKeyId] = useState<string | null>(() => {
+    return typeof window !== 'undefined' ? localStorage.getItem('vistaro_agent_api_key_id') : null;
+  });
   const [showApiKey, setShowApiKey] = useState(false);
   const [isGeneratingKey, setIsGeneratingKey] = useState(false);
+  const [isTestingGateway, setIsTestingGateway] = useState(false);
+  const [gatewayTestResult, setGatewayTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    latencyMs?: number;
+    toolCount?: number;
+    credits?: number;
+  } | null>(null);
 
   // Load API key from Firebase if logged in
   useEffect(() => {
@@ -104,24 +122,58 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
   const handleGenerateApiKey = async () => {
     try {
       setIsGeneratingKey(true);
-      const randomBytes = new Uint8Array(24);
-      window.crypto.getRandomValues(randomBytes);
-      const hex = Array.from(randomBytes, (b) => b.toString(16).padStart(2, '0')).join('');
-      const newKey = `vst_live_${hex}`;
+      const currentUser = auth.currentUser;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (currentUser && typeof (currentUser as any).getIdToken === 'function') {
+        try {
+          const idToken = await (currentUser as any).getIdToken();
+          if (idToken) headers.Authorization = `Bearer ${idToken}`;
+        } catch {
+          // Optional Firebase ID token
+        }
+      }
+
+      const res = await fetch(`${apiBase}/api/keys`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'Vistaro Studio Agent Key',
+          userId: currentUser?.uid || 'user_default',
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.message || errBody?.error || `HTTP ${res.status}`);
+      }
+
+      const data = await res.json();
+      const newKey: string = data.key;
+      const newKeyId: string = data.keyId;
 
       setApiKey(newKey);
+      setApiKeyId(newKeyId);
+      setGatewayTestResult(null);
       localStorage.setItem('vistaro_agent_api_key', newKey);
+      if (newKeyId) localStorage.setItem('vistaro_agent_api_key_id', newKeyId);
 
-      const currentUser = auth.currentUser;
       if (currentUser) {
         await saveUserApiKey(currentUser.uid, newKey);
       }
 
-      await navigator.clipboard.writeText(newKey);
-      onToast('Agent API Key Generated', 'Your new key has been copied to your clipboard.', 'success');
-    } catch (err) {
+      await navigator.clipboard.writeText(newKey).catch(() => {});
+      onToast(
+        'Server-Verified API Key Issued',
+        'Key registered on MCP & API Gateway and copied to clipboard.',
+        'success'
+      );
+    } catch (err: any) {
       console.error('Failed to generate API key:', err);
-      onToast('Generation Error', 'Failed to generate key.', 'error');
+      onToast(
+        'Gateway Unavailable',
+        err?.message || 'Ensure API server is running (`npm run server:dev`) to mint verified keys.',
+        'error'
+      );
     } finally {
       setIsGeneratingKey(false);
     }
@@ -129,15 +181,90 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
 
   const handleRevokeApiKey = async () => {
     try {
-      setApiKey(null);
-      localStorage.removeItem('vistaro_agent_api_key');
+      const targetId = apiKeyId || apiKey;
       const currentUser = auth.currentUser;
+      if (targetId) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (currentUser && typeof (currentUser as any).getIdToken === 'function') {
+          try {
+            const idToken = await (currentUser as any).getIdToken();
+            if (idToken) headers.Authorization = `Bearer ${idToken}`;
+          } catch {
+            // Optional ID token
+          }
+        }
+        await fetch(`${apiBase}/api/keys/${encodeURIComponent(targetId)}/revoke`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ userId: currentUser?.uid || 'user_default' }),
+        }).catch(() => {});
+      }
+
+      setApiKey(null);
+      setApiKeyId(null);
+      setGatewayTestResult(null);
+      localStorage.removeItem('vistaro_agent_api_key');
+      localStorage.removeItem('vistaro_agent_api_key_id');
       if (currentUser) {
         await revokeUserApiKey(currentUser.uid);
       }
-      onToast('API Key Revoked', 'Your agent key has been revoked and removed.', 'info');
+      onToast('API Key Revoked', 'Your agent key is revoked across MCP & REST endpoints.', 'info');
     } catch (err) {
       console.error('Failed to revoke API key:', err);
+    }
+  };
+
+  const handleTestLiveGateway = async () => {
+    if (!apiKey) {
+      onToast('Generate an API Key First', 'Mint a key above to test live MCP & REST auth.', 'warning');
+      return;
+    }
+    setIsTestingGateway(true);
+    const start = performance.now();
+    try {
+      const [whoamiRes, mcpRes] = await Promise.all([
+        fetch(`${apiBase}/api/v1/whoami`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+        }),
+        fetch(`${apiBase}/api/mcp`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+        }),
+      ]);
+
+      const latencyMs = Math.round(performance.now() - start);
+      if (!whoamiRes.ok || !mcpRes.ok) {
+        const errJson = await whoamiRes.json().catch(() => ({}));
+        setGatewayTestResult({
+          ok: false,
+          latencyMs,
+          message: errJson?.message || `Rejected (whoami=${whoamiRes.status}, mcp=${mcpRes.status}). Try Regenerate if server restarted.`,
+        });
+        return;
+      }
+
+      const whoami = await whoamiRes.json();
+      const mcp = await mcpRes.json();
+      const tools = mcp?.result?.tools || [];
+      setGatewayTestResult({
+        ok: true,
+        latencyMs,
+        toolCount: tools.length,
+        credits: whoami.credits,
+        message: `Verified (${whoami.userId}) • ${tools.length} MCP tools live`,
+      });
+    } catch (err: any) {
+      setGatewayTestResult({
+        ok: false,
+        message: err?.message || 'Unable to reach /api/mcp or /api/v1/whoami.',
+      });
+    } finally {
+      setIsTestingGateway(false);
     }
   };
 
@@ -686,24 +813,94 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                     </div>
                   </div>
 
-                  {/* Integration Snippet */}
-                  <div className="p-2.5 rounded-lg bg-slate-100/60 dark:bg-slate-900/60 text-[11px] font-mono text-slate-600 dark:text-slate-400 space-y-1">
-                    <p className="font-semibold text-slate-700 dark:text-slate-300">
-                      HTTP Request Header:
-                    </p>
-                    <code className="block select-all text-emerald-600 dark:text-emerald-400">
-                      Authorization: Bearer {apiKey.slice(0, 12)}...
-                    </code>
-                    <p className="text-[10px] text-slate-500 pt-0.5">
-                      Or pass <span className="font-mono">X-Vistaro-Key</span> in webhooks and custom agent wrappers.
-                    </p>
+                  {/* Gateway Test & Integration Snippet */}
+                  <div className="p-2.5 rounded-lg bg-slate-100/60 dark:bg-slate-900/60 text-[11px] font-mono text-slate-600 dark:text-slate-400 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-700 dark:text-slate-300">
+                          Auth Header or MCP Query Param:
+                        </p>
+                        <code className="block select-all text-emerald-600 dark:text-emerald-400">
+                          Authorization: Bearer {apiKey.slice(0, 14)}...
+                        </code>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleTestLiveGateway}
+                        disabled={isTestingGateway}
+                        className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        {isTestingGateway ? 'Testing...' : 'Test MCP Gateway'}
+                      </button>
+                    </div>
+                    {gatewayTestResult && (
+                      <div
+                        className={`p-2 rounded border text-[10px] ${
+                          gatewayTestResult.ok
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-red-500/10 border-red-500/30 text-red-600 dark:text-red-300'
+                        }`}
+                      >
+                        {gatewayTestResult.ok ? 'PASS: ' : 'FAIL: '}
+                        {gatewayTestResult.message}
+                        {typeof gatewayTestResult.credits === 'number'
+                          ? ` • ${gatewayTestResult.credits} credits`
+                          : ''}
+                        {typeof gatewayTestResult.latencyMs === 'number'
+                          ? ` (${gatewayTestResult.latencyMs}ms)`
+                          : ''}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (
                 <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/40 border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 text-center">
-                  No active API key. Click <strong>Generate Key</strong> to produce a secure token for Claude, ChatGPT Custom GPTs, or LangChain agents.
+                  No active API key. Click <strong>Generate Key</strong> to mint a cryptographic token for MCP URLs, ChatGPT Custom GPTs, Cursor, or LangChain.
                 </div>
               )}
+            </div>
+
+            {/* Universal MCP Streamable HTTP URL */}
+            <div className="p-4 rounded-xl border border-sky-200 dark:border-sky-900/60 bg-sky-50/30 dark:bg-sky-950/20 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-md bg-sky-600 text-white flex items-center justify-center font-bold text-xs">
+                    URL
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-bold text-gray-900 dark:text-white">
+                      Universal MCP Streamable HTTP URL
+                    </h3>
+                    <p className="text-[10px] text-gray-500">
+                      Plug any AI agent (Claude, Cursor, Windsurf, Antigravity) cleanly by URL
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyToClipboard(
+                      apiKey ? `${mcpStreamUrl}?api_key=${encodeURIComponent(apiKey)}` : mcpStreamUrl,
+                      'Universal MCP URL',
+                      apiKey ? 'Authenticated MCP URL Copied' : 'MCP URL Copied'
+                    )
+                  }
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-colors flex items-center gap-1.5 shrink-0"
+                >
+                  {copiedType === 'Universal MCP URL' ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedType === 'Universal MCP URL' ? 'Copied!' : 'Copy MCP URL'}</span>
+                </button>
+              </div>
+              <div className="p-2 rounded bg-white/80 dark:bg-slate-900/80 border border-sky-200/70 dark:border-sky-900/50 text-[11px] font-mono text-sky-700 dark:text-sky-300 truncate select-all">
+                {mcpStreamUrl}
+              </div>
+              <p className="text-[11px] text-gray-600 dark:text-gray-300">
+                Supports <code className="font-mono">POST /api/mcp</code> with Bearer / <code className="font-mono">X-API-Key</code> or <code className="font-mono">?api_key=</code>. Legacy SSE: <code className="font-mono">{mcpSseUrl}</code>.
+              </p>
             </div>
 
             {/* Quick Setup 1: ChatGPT Custom GPT Action */}
@@ -718,7 +915,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                       ChatGPT Custom GPT Action (OpenAPI 3.1.0)
                     </h3>
                     <p className="text-[10px] text-gray-500">
-                      Operate Vistaro from ChatGPT Web & Mobile app
+                      Operate Vistaro REST Gateway & AI Video from ChatGPT Actions
                     </p>
                   </div>
                 </div>
@@ -727,9 +924,9 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                     type="button"
                     onClick={() =>
                       copyToClipboard(
-                        'http://localhost:3002/openapi.json',
+                        openApiUrl,
                         'ChatGPT Schema URL',
-                        'Schema URL Copied'
+                        'OpenAPI 3.1.0 URL Copied'
                       )
                     }
                     className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition-colors flex items-center gap-1.5"
@@ -744,11 +941,11 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">
-                In ChatGPT Custom GPT Editor &rarr; Actions &rarr; Import from URL &rarr; paste your tunnel URL with <code className="text-emerald-600 font-mono">/openapi.json</code>.
+                In ChatGPT Custom GPT Editor &rarr; Actions &rarr; Import from URL &rarr; paste <code className="text-emerald-600 font-mono">{openApiUrl}</code> with Bearer authentication.
               </p>
             </div>
 
-            {/* Quick Setup 2: Claude Desktop (MCP Stdio) */}
+            {/* Quick Setup 2: Claude / Cursor / Antigravity MCP Config */}
             <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/30 dark:bg-blue-950/20 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -757,10 +954,10 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                   </div>
                   <div>
                     <h3 className="text-xs font-bold text-gray-900 dark:text-white">
-                      Claude Desktop MCP Configuration
+                      Claude / Cursor / Antigravity MCP Config
                     </h3>
                     <p className="text-[10px] text-gray-500">
-                      Claude Desktop, Antigravity & Cursor native connection
+                      Ready-to-paste JSON using live Streamable HTTP MCP URL
                     </p>
                   </div>
                 </div>
@@ -772,14 +969,10 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                         {
                           mcpServers: {
                             vistaro: {
-                              command: 'cmd.exe',
-                              args: [
-                                '/c',
-                                'npx',
-                                '-y',
-                                'tsx',
-                                'c:\\Users\\s k mo shop\\Desktop\\vistaro\\split-pro\\mcp-server\\server.ts',
-                              ],
+                              url: mcpStreamUrl,
+                              headers: {
+                                Authorization: `Bearer ${apiKey || '<YOUR_VISTARO_API_KEY>'}`,
+                              },
                             },
                           },
                         },
@@ -801,23 +994,23 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                 </button>
               </div>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">
-                Paste into <code className="text-blue-500 font-mono">%APPDATA%\Claude\claude_desktop_config.json</code> to give Claude full control.
+                Paste into your AI client MCP config (<code className="text-blue-500 font-mono">mcpServers.vistaro</code>) to enable headless slicing, motion planning & AI video tools.
               </p>
             </div>
 
-            {/* Quick Setup 3: Claude Mobile & Remote SSE */}
+            {/* Quick Setup 3: cURL / HTTP Gateway Test */}
             <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/20 dark:bg-amber-950/20 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-7 h-7 rounded-md bg-[#E05D26] text-white flex items-center justify-center font-bold text-xs">
-                    SSE
+                    API
                   </div>
                   <div>
                     <h3 className="text-xs font-bold text-gray-900 dark:text-white">
-                      Claude Mobile & Remote MCP (SSE)
+                      Direct REST API Gateway (cURL)
                     </h3>
                     <p className="text-[10px] text-gray-500">
-                      Remote Server-Sent Events transport endpoint
+                      Call /api/v1/* endpoints from any script, LangChain, or n8n
                     </p>
                   </div>
                 </div>
@@ -825,9 +1018,9 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                   type="button"
                   onClick={() =>
                     copyToClipboard(
-                      'http://localhost:3002/sse',
+                      `curl -X POST "${publicOrigin}/api/v1/slicer/calculate" -H "Authorization: Bearer ${apiKey || '<YOUR_KEY>'}" -H "Content-Type: application/json" -d '{"width":3240,"height":1350,"splitMode":"vertical","parts":3}'`,
                       'SSE Endpoint URL',
-                      'SSE URL Copied'
+                      'cURL Command Copied'
                     )
                   }
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#E05D26] hover:bg-[#C94E1B] text-white transition-colors flex items-center gap-1.5"
@@ -837,11 +1030,11 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
-                  <span>{copiedType === 'SSE Endpoint URL' ? 'Copied!' : 'Copy SSE URL'}</span>
+                  <span>{copiedType === 'SSE Endpoint URL' ? 'Copied!' : 'Copy cURL'}</span>
                 </button>
               </div>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">
-                Use with remote MCP proxies or tunnels for mobile Claude client connections.
+                Or connect legacy SSE clients to <code className="font-mono text-[#E05D26]">{mcpSseUrl}</code>.
               </p>
             </div>
 
@@ -934,10 +1127,10 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                   </div>
                   <div>
                     <h3 className="text-xs font-bold text-gray-900 dark:text-white">
-                      Model Context Protocol (MCP) Server
+                      Local Stdio MCP Server (CLI Bridge)
                     </h3>
                     <p className="text-[10px] text-gray-500">
-                      Claude Desktop, Antigravity & Cursor native connection
+                      Local desktop bridge via stdio + WebSocket canvas control
                     </p>
                   </div>
                 </div>
@@ -948,7 +1141,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                       JSON.stringify(
                         {
                           mcpServers: {
-                            vistaro: {
+                            vistaroLocal: {
                               command: 'npx',
                               args: ['-y', 'tsx', 'mcp-server/server.ts'],
                             },
@@ -957,18 +1150,18 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                         null,
                         2
                       ),
-                      'MCP Server Config',
-                      'MCP Config Copied'
+                      'Local Stdio MCP Config',
+                      'Local Stdio Config Copied'
                     )
                   }
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors flex items-center gap-1.5"
                 >
-                  {copiedType === 'MCP Server Config' ? (
+                  {copiedType === 'Local Stdio MCP Config' ? (
                     <Check className="w-3.5 h-3.5" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
-                  <span>{copiedType === 'MCP Server Config' ? 'Copied!' : 'Copy MCP Config'}</span>
+                  <span>{copiedType === 'Local Stdio MCP Config' ? 'Copied!' : 'Copy Stdio Config'}</span>
                 </button>
               </div>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">

@@ -278,6 +278,89 @@ async function main() {
     details: serverDetails,
   });
 
+  // Test 25: Universal MCP Streamable HTTP, OpenAPI 3.1.0 & Real API Key Gateway
+  let gatewayPassed = false;
+  let gatewayDetails = '';
+  try {
+    const { app } = createApiServer({
+      enableRateLimit: false,
+      apiKeySecret: 'run_tests_gateway_secret',
+    });
+    const srv = http.createServer(app);
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    const port = (srv.address() as any).port;
+    const baseUrl = `http://127.0.0.1:${port}`;
+    try {
+      const specRes = await origFetch(`${baseUrl}/api/openapi.json`);
+      const spec = await specRes.json();
+
+      // Bogus syntactic vst_live_ key must be rejected
+      const bogusRes = await origFetch(`${baseUrl}/api/v1/whoami`, {
+        headers: { Authorization: `Bearer vst_live_${'c'.repeat(48)}` },
+      });
+
+      // Provision real key and test both /api/v1/whoami and /api/mcp
+      const provRes = await origFetch(`${baseUrl}/api/keys`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'CI Suite Key', userId: 'ci_gateway_user' }),
+      });
+      const prov = await provRes.json();
+
+      const whoamiRes = await origFetch(`${baseUrl}/api/v1/whoami`, {
+        headers: { 'X-API-Key': prov.key },
+      });
+      const whoami = await whoamiRes.json();
+
+      const mcpRes = await origFetch(`${baseUrl}/api/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${prov.key}`,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      });
+      const mcpJson = await mcpRes.json();
+      const mcpTools = (mcpJson?.result?.tools || []).map((t: any) => t.name);
+
+      await origFetch(`${baseUrl}/api/keys/${prov.keyId}/revoke`, { method: 'POST' });
+      const postRevokeRes = await origFetch(`${baseUrl}/api/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          Authorization: `Bearer ${prov.key}`,
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+      });
+
+      gatewayPassed =
+        specRes.status === 200 &&
+        spec.openapi === '3.1.0' &&
+        bogusRes.status === 401 &&
+        provRes.status === 201 &&
+        whoamiRes.status === 200 &&
+        whoami.userId === 'ci_gateway_user' &&
+        mcpRes.status === 200 &&
+        mcpTools.includes('vistaro_calculate_slices') &&
+        postRevokeRes.status === 401;
+      gatewayDetails = `openapi=${spec.openapi}, bogus=${bogusRes.status}, tools=${mcpTools.length}, revokeBlocked=${postRevokeRes.status === 401}`;
+    } finally {
+      srv.close();
+    }
+  } catch (e: any) {
+    gatewayDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Universal MCP Server, OpenAPI 3.1.0 & Cryptographic API Key Gateway',
+    category: 'API',
+    passed: gatewayPassed,
+    durationMs: 220,
+    details: gatewayDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {
