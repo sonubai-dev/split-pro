@@ -6,6 +6,15 @@ import {
   createApiKeyAuthMiddleware,
   extractApiKey,
 } from '../src/server/apiKeyService.js';
+import {
+  inspectImageBuffer,
+  inspectImageSource,
+  calculateSlicesHeadless,
+  suggestLayoutsHeadless,
+  sliceSvgStoryboardHeadless,
+  planMotionVideoHeadless,
+} from '../src/server/agentGateway.js';
+import { ProductionCreditManager, DistributedGpuQueue } from '../src/server/gpuWorkerPipeline.js';
 
 async function testTask1ApiKeyService() {
   console.log('\n--- TASK 1: API KEY SERVICE & AUTH MIDDLEWARE TESTS ---');
@@ -141,8 +150,139 @@ async function testTask1ApiKeyService() {
   console.log('✅ Task 1 Tests Passed!\n');
 }
 
+async function testTask2HeadlessGateway() {
+  console.log('--- TASK 2: HEADLESS GATEWAY, SSRF, SLICER, SVG ZIP & JOB TRACKER TESTS ---');
+
+  // 1. Minimal PNG binary header parsing (1920x1080)
+  const pngBuf = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(pngBuf, 0);
+  pngBuf.writeUInt32BE(13, 8);
+  pngBuf.write('IHDR', 12, 'ascii');
+  pngBuf.writeUInt32BE(1920, 16);
+  pngBuf.writeUInt32BE(1080, 20);
+  const pngMeta = inspectImageBuffer(pngBuf);
+  assert.equal(pngMeta.format, 'png');
+  assert.equal(pngMeta.width, 1920);
+  assert.equal(pngMeta.height, 1080);
+
+  // 2. SVG dimension inspection
+  const dummySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+    <rect x="0" y="0" width="640" height="360" fill="#111"/>
+    <rect x="640" y="0" width="640" height="360" fill="#222"/>
+    <rect x="0" y="360" width="640" height="360" fill="#333"/>
+    <rect x="640" y="360" width="640" height="360" fill="#444"/>
+  </svg>`;
+  const svgMeta = await inspectImageSource({ svgContent: dummySvg });
+  assert.equal(svgMeta.format, 'svg');
+  assert.equal(svgMeta.width, 1280);
+  assert.equal(svgMeta.height, 720);
+
+  // 3. SSRF protection blocks loopback / metadata / file schemes
+  await assert.rejects(
+    () => inspectImageSource({ url: 'http://127.0.0.1:4001/secret.png' }),
+    /Blocked unsafe or private network URL/i
+  );
+  await assert.rejects(
+    () => inspectImageSource({ url: 'http://169.254.169.254/latest/meta-data/' }),
+    /Blocked unsafe or private network URL/i
+  );
+  await assert.rejects(
+    () => inspectImageSource({ url: 'file:///etc/passwd' }),
+    /Only http and https URLs are allowed/i
+  );
+
+  // 4. Layout suggestions & lossless slicing math (3x4:5 carousel)
+  const suggestions = suggestLayoutsHeadless(3240, 1350, 'instagram_carousel');
+  assert.ok(suggestions.presets.length > 0);
+  assert.equal(suggestions.autoGrid.rows, 1);
+
+  const calc = calculateSlicesHeadless({
+    width: 3240,
+    height: 1350,
+    splitMode: 'vertical',
+    parts: 3,
+    namingPrefix: 'carousel',
+  });
+  assert.equal(calc.totalSlices, 3);
+  assert.equal(calc.coverage.valid, true, 'Coverage must have 0 gaps and 0 overlaps');
+  assert.equal(calc.slices[0].sourceWidth, 1080);
+  assert.equal(calc.slices[0].sourceHeight, 1350);
+
+  // 5. Headless SVG Storyboard Slicing + ZIP packaging
+  const sliced = await sliceSvgStoryboardHeadless({
+    svgContent: dummySvg,
+    splitMode: 'grid',
+    rows: 2,
+    columns: 2,
+    includeZipBase64: true,
+    prefix: 'board',
+  });
+  assert.equal(sliced.totalPanels, 4);
+  assert.ok(sliced.panels[0].svg.includes('viewBox="0 0 640 360"'));
+  assert.ok(sliced.panels[3].svg.includes('viewBox="640 360 640 360"'));
+  assert.ok(sliced.zipBase64, 'zipBase64 missing');
+  const zipMagic = Buffer.from(sliced.zipBase64!, 'base64').subarray(0, 2).toString('ascii');
+  assert.equal(zipMagic, 'PK', 'ZIP output must have valid PK header');
+
+  // 6. Ken Burns motion timeline planning clamps zoom bounds cleanly
+  const motion = planMotionVideoHeadless({
+    slideCount: 3,
+    fps: 60,
+    durationPerSlide: 3,
+    motionPreset: 'ken_burns_mix',
+    zoomFactor: 5.0,
+    aspectRatio: '9:16',
+  });
+  assert.equal(motion.slides.length, 3);
+  assert.equal(motion.totalDurationSeconds, 9);
+  assert.equal(motion.totalFrames, 540);
+  assert.ok(motion.slides.every((s) => s.zoomEnd <= 2.5 && s.zoomStart >= 1.0));
+
+  // 7. DistributedGpuQueue tracks getJobStatus across enqueue -> webhook completed
+  const cm = new ProductionCreditManager();
+  const q = new DistributedGpuQueue(cm);
+  q.enqueueJob(
+    {
+      jobId: 'job_track_01',
+      userId: 'user_track',
+      model: 'wan-2.1-ultra',
+      prompt: 'neon skyline timelapse',
+      seed: 42,
+      steps: 25,
+      cfgScale: 7,
+      cameraMotion: { type: 'dolly_in', speed: 1, intensity: 1, curve: 'ease-in-out' },
+      resolution: { width: 1920, height: 1080 },
+      durationSeconds: 5,
+      fps: 30,
+      webhookCallbackUrl: 'http://localhost:4001/api/webhooks/gpu',
+      webhookSecret: 'sec',
+    },
+    15
+  );
+  const queuedSnap = q.getJobStatus('job_track_01');
+  assert.equal(queuedSnap?.status, 'queued');
+  q.handleWorkerWebhook(
+    {
+      jobId: 'job_track_01',
+      status: 'completed',
+      currentStep: 4,
+      totalSteps: 4,
+      progressPercent: 100,
+      stepMessage: 'Done',
+      outputMediaUrl: 'https://cdn.vistaro.io/out.mp4',
+    },
+    true
+  );
+  const doneSnap = q.getJobStatus('job_track_01');
+  assert.equal(doneSnap?.status, 'completed');
+  assert.equal(doneSnap?.outputMediaUrl, 'https://cdn.vistaro.io/out.mp4');
+
+  console.log('✅ Task 2 Tests Passed!\n');
+}
+
 async function main() {
   await testTask1ApiKeyService();
+  await testTask2HeadlessGateway();
 }
 
 main().catch((err) => {
