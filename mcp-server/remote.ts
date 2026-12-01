@@ -4,6 +4,8 @@ import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse.js';
 import { bridge, dispatchToBrowser } from './bridge.js';
 import { registerMcpTools, toolsCatalog } from './tools.js';
 import { getOpenApiSpec } from './openapi.js';
+import os from 'node:os';
+import path from 'node:path';
 import { randomBytes, createHmac, timingSafeEqual } from 'crypto';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -58,14 +60,19 @@ app.use(
   })
 );
 
-const sharedKeyManager = new ApiKeyManager({ masterApiKey: API_KEY });
+const keyPersistPath =
+  process.env.VISTARO_KEYS_FILE || path.join(os.tmpdir(), 'vistaro-api-keys.json');
+const sharedKeyManager = new ApiKeyManager({
+  masterApiKey: API_KEY,
+  persistFilePath: keyPersistPath,
+});
 
 // API Key Authentication Middleware (Environment API_KEY or verified signed vst_live_... token)
-const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
+const authMiddleware = async (req: Request, res: Response, next: NextFunction) => {
   const token = extractApiKey(req);
 
   if (token) {
-    const verified = sharedKeyManager.verifyKey(token);
+    const verified = await sharedKeyManager.verifyKeyAsync(token);
     if (verified.valid) {
       return next();
     }
@@ -77,12 +84,8 @@ const authMiddleware = (req: Request, res: Response, next: NextFunction) => {
     return;
   }
 
-  // Allow unauthenticated access ONLY in explicit open local dev when VISTARO_API_KEY is unset
-  if (!API_KEY && process.env.VISTARO_PUBLIC_DEMO === 'true') {
-    return next();
-  }
-
-  if (!API_KEY) {
+  // Allow unauthenticated access ONLY when VISTARO_PUBLIC_DEMO === 'true'
+  if (process.env.VISTARO_PUBLIC_DEMO === 'true') {
     return next();
   }
 
@@ -129,7 +132,7 @@ app.get('/openapi.json', (req: Request, res: Response) => {
 // =========================================================================
 const sseTransports = new Map<string, SSEServerTransport>();
 
-app.get('/sse', async (_req: Request, res: Response) => {
+app.get('/sse', authMiddleware, async (_req: Request, res: Response) => {
   console.log('[Vistaro Remote MCP] Incoming SSE connection request');
 
   const sseTransport = new SSEServerTransport('/message', res);
@@ -155,7 +158,7 @@ app.get('/sse', async (_req: Request, res: Response) => {
   }
 });
 
-app.post('/message', async (req: Request, res: Response) => {
+app.post('/message', authMiddleware, async (req: Request, res: Response) => {
   const sessionId = (req.query.sessionId as string) || '';
   const transport = sseTransports.get(sessionId);
 
@@ -167,7 +170,13 @@ app.post('/message', async (req: Request, res: Response) => {
     return;
   }
 
-  await transport.handlePostMessage(req as any, res, req.body);
+  try {
+    await transport.handlePostMessage(req as any, res, req.body);
+  } catch (err: any) {
+    if (!res.headersSent) {
+      res.status(400).json({ error: err?.message || 'Invalid SSE message payload' });
+    }
+  }
 });
 
 // =========================================================================
@@ -282,8 +291,12 @@ app.post('/api/v1/execute', authMiddleware, async (req, res) => {
   }
   const toolDef = toolsCatalog.find((t) => t.name === tool || t.name === `vistaro_${tool}`);
   if (toolDef) {
-    const result = await toolDef.handler(args || {});
-    res.json({ success: true, tool, data: result });
+    try {
+      const result = await toolDef.handler(args || {});
+      res.json({ success: true, tool, data: result });
+    } catch (err: any) {
+      res.status(400).json({ success: false, error: err?.message || 'Tool execution failed', tool });
+    }
   } else {
     await handleAction(tool, args || {}, res);
   }

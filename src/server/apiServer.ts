@@ -13,10 +13,24 @@ import { evaluatePromptSafety, sanitizeNegativePrompt } from './promptSafetyGuar
 import { telemetry } from './observability.js';
 import {
   ApiKeyManager,
+  ApiKeyScope,
   AuthenticatedAgentRequest,
   createApiKeyAuthMiddleware,
   extractApiKey,
+  RevocationStore,
+  verifyFirebaseIdToken,
 } from './apiKeyService.js';
+import {
+  CalculateSlicesSchema,
+  CreateGenerationSchema,
+  CreateKeySchema,
+  InspectImageSchema,
+  PlanMotionSchema,
+  PresignUploadSchema,
+  SliceSvgSchema,
+  SuggestLayoutsSchema,
+  ToolExecuteSchema,
+} from './agentGateway.js';
 import {
   executeGatewayTool,
   McpGatewayDeps,
@@ -30,6 +44,9 @@ export interface ApiServerConfig {
   apiKeySecret?: string;
   masterApiKey?: string;
   keyPersistPath?: string;
+  revocationStore?: RevocationStore;
+  firebaseProjectId?: string;
+  firebaseCertsLoader?: () => Promise<Record<string, string>>;
   allowPublicDemo?: boolean;
   dispatchToBrowser?: (tool: string, args: Record<string, any>) => Promise<any>;
   enableRateLimit?: boolean;
@@ -57,6 +74,7 @@ export function createApiServer(config: ApiServerConfig = {}) {
     signingSecret: config.apiKeySecret,
     masterApiKey: config.masterApiKey,
     persistFilePath: config.keyPersistPath,
+    revocationStore: config.revocationStore,
   });
   const allowPublicDemo = config.allowPublicDemo ?? process.env.VISTARO_PUBLIC_DEMO === 'true';
   interface SseClient {
@@ -413,52 +431,83 @@ export function createApiServer(config: ApiServerConfig = {}) {
   // 8. UNIVERSAL AGENT API GATEWAY, API KEY LIFECYCLE & MCP SERVER
   // =========================================================================
   const resolveServerUrl = (req: Request) => {
+    const forwardedProto = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+    const proto = forwardedProto === 'https' || req.protocol === 'https' ? 'https' : 'http';
     const host = req.get('host') || 'localhost:4001';
-    const proto = req.get('x-forwarded-proto') === 'https' || req.protocol === 'https' ? 'https' : 'http';
     return `${proto}://${host}`;
   };
 
-  const isKeyProvisionAuthorized = (req: Request, targetUserId?: string): boolean => {
+  interface KeyProvisionAuthResult {
+    authorized: boolean;
+    isAdmin: boolean;
+    authenticatedUserId?: string;
+  }
+
+  const authorizeKeyProvision = async (
+    req: Request,
+    targetUserId?: string
+  ): Promise<KeyProvisionAuthResult> => {
     const enforceAuth =
       process.env.NODE_ENV === 'production' ||
+      process.env.VERCEL_ENV === 'production' ||
       process.env.VISTARO_REQUIRE_PROVISION_AUTH === 'true';
-    if (!enforceAuth) return true;
 
+    // 1. Admin secret header (timing-safe)
     const adminSecret = process.env.VISTARO_ADMIN_SECRET;
     const providedAdmin = req.headers['x-admin-secret'];
     if (adminSecret && typeof providedAdmin === 'string') {
       const a = Buffer.from(adminSecret, 'utf8');
       const b = Buffer.from(providedAdmin, 'utf8');
       if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
-        return true;
+        return { authorized: true, isAdmin: true };
       }
     }
 
+    // 2. Admin-scoped Vistaro API Key or cryptographically verified Firebase RS256 ID Token
     const token = extractApiKey(req);
     if (token) {
-      const verified = apiKeyManager.verifyKey(token);
-      if (verified.valid && verified.record && apiKeyManager.hasScope(verified.record.scopes, 'admin')) {
-        return true;
-      }
-      // Accept unexpired Firebase ID token JWT matching targetUserId
       if (token.startsWith('eyJ')) {
-        try {
-          const parts = token.split('.');
-          if (parts.length === 3) {
-            const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-            const nowSec = Math.floor(Date.now() / 1000);
-            const uid = payload.user_id || payload.sub;
-            if (typeof payload.exp === 'number' && payload.exp > nowSec && uid && (!targetUserId || uid === targetUserId)) {
-              return true;
-            }
-          }
-        } catch {
-          // Invalid JWT format
+        const verifiedJwt = await verifyFirebaseIdToken(token, {
+          projectId: config.firebaseProjectId,
+          certsLoader: config.firebaseCertsLoader,
+        });
+        if (!verifiedJwt.valid || !verifiedJwt.uid) {
+          return { authorized: false, isAdmin: false };
         }
+        const authorized = Boolean(targetUserId && verifiedJwt.uid === targetUserId);
+        return {
+          authorized,
+          isAdmin: false,
+          authenticatedUserId: verifiedJwt.uid,
+        };
+      }
+
+      const verifiedKey = await apiKeyManager.verifyKeyAsync(token);
+      if (verifiedKey.valid && verifiedKey.record) {
+        if (apiKeyManager.hasScope(verifiedKey.record.scopes, 'admin')) {
+          return {
+            authorized: true,
+            isAdmin: true,
+            authenticatedUserId: verifiedKey.record.userId,
+          };
+        }
+        const ownerMatch = Boolean(targetUserId && verifiedKey.record.userId === targetUserId);
+        return {
+          authorized: ownerMatch,
+          isAdmin: false,
+          authenticatedUserId: verifiedKey.record.userId,
+        };
+      }
+      if (enforceAuth) {
+        return { authorized: false, isAdmin: false };
       }
     }
 
-    return false;
+    if (!enforceAuth) {
+      return { authorized: true, isAdmin: false };
+    }
+
+    return { authorized: false, isAdmin: false };
   };
 
   const mapGatewayErrorToHttp = (res: Response, err: any) => {
@@ -481,6 +530,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
     }
     if (
       msg.includes('Blocked unsafe') ||
+      msg.includes('Unable to resolve') ||
+      msg.includes('Remote image') ||
+      msg.includes('Failed to fetch remote image') ||
+      msg.includes('Malformed SVG') ||
       msg.includes('Invalid') ||
       msg.includes('Provide one of') ||
       msg.includes('Only http and https') ||
@@ -491,6 +544,19 @@ export function createApiServer(config: ApiServerConfig = {}) {
     }
     res.status(500).json({ success: false, error: msg });
   };
+
+  function validateBody<T>(schema: { safeParse: (input: unknown) => any }, body: unknown, res: Response): T | null {
+    const parsed = schema.safeParse(body ?? {});
+    if (!parsed.success) {
+      const issues = parsed.error?.issues?.map((i: any) => `${i.path?.join('.') || 'body'}: ${i.message}`).join('; ');
+      res.status(400).json({
+        success: false,
+        error: `Invalid request payload: ${issues || 'validation failed'}`,
+      });
+      return null;
+    }
+    return parsed.data as T;
+  }
 
   const gatewayDeps: McpGatewayDeps = {
     apiKeyManager,
@@ -524,18 +590,48 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   // API Key Lifecycle Management
-  app.post('/api/keys', (req: Request, res: Response) => {
-    const { name, userId = 'user_default', scopes, rateLimitPerMin } = req.body || {};
-    if (!isKeyProvisionAuthorized(req, String(userId))) {
+  app.post('/api/keys', async (req: Request, res: Response) => {
+    const parsed = validateBody<{
+      name?: string;
+      userId?: string;
+      scopes?: ApiKeyScope[];
+      rateLimitPerMin?: number;
+    }>(CreateKeySchema, req.body || {}, res);
+    if (!parsed) return;
+
+    const requestedUserId = parsed.userId || 'user_default';
+    const authRes = await authorizeKeyProvision(req, requestedUserId);
+
+    // For verified non-admin user tokens, mint keys strictly bound to their own verified uid
+    const canProvision =
+      authRes.isAdmin ||
+      authRes.authorized ||
+      Boolean(authRes.authenticatedUserId);
+
+    if (!canProvision) {
       res.status(403).json({
         success: false,
         error: 'Forbidden',
-        message: 'Key provisioning requires admin secret, Firebase ID token, or admin-scoped key in production.',
+        message: 'Key provisioning requires a valid Firebase ID token, admin secret, or admin-scoped key.',
       });
       return;
     }
 
-    const provisioned = apiKeyManager.createKey({ name, userId, scopes, rateLimitPerMin });
+    const finalUserId = authRes.isAdmin
+      ? requestedUserId
+      : authRes.authenticatedUserId || requestedUserId;
+
+    // Never allow non-admin callers to self-grant 'admin' scope
+    const finalScopes: ApiKeyScope[] | undefined = authRes.isAdmin
+      ? parsed.scopes
+      : parsed.scopes?.filter((s) => s !== 'admin');
+
+    const provisioned = apiKeyManager.createKey({
+      name: parsed.name,
+      userId: finalUserId,
+      scopes: finalScopes,
+      rateLimitPerMin: parsed.rateLimitPerMin,
+    });
     const serverUrl = resolveServerUrl(req);
     telemetry.log('info', 'keys', 'Provisioned agent API key', {
       keyId: provisioned.keyId,
@@ -553,26 +649,39 @@ export function createApiServer(config: ApiServerConfig = {}) {
     });
   });
 
-  app.get('/api/keys', (req: Request, res: Response) => {
-    const userId = typeof req.query.userId === 'string' && req.query.userId ? req.query.userId : undefined;
-    if (!isKeyProvisionAuthorized(req, userId)) {
+  app.get('/api/keys', async (req: Request, res: Response) => {
+    const userId =
+      typeof req.query.userId === 'string' && req.query.userId.trim()
+        ? req.query.userId.trim()
+        : undefined;
+    const authRes = await authorizeKeyProvision(req, userId);
+
+    if (!authRes.isAdmin && !authRes.authorized) {
       res.status(403).json({ success: false, error: 'Forbidden' });
       return;
     }
+
     res.json({
       success: true,
       keys: apiKeyManager.listKeys(userId),
     });
   });
 
-  const handleRevokeKey = (req: Request, res: Response) => {
+  const handleRevokeKey = async (req: Request, res: Response) => {
     const keyId = String(req.params.keyId || '');
-    const userId = typeof req.body?.userId === 'string' ? req.body.userId : undefined;
-    if (!isKeyProvisionAuthorized(req, userId)) {
+    const keyOwner = apiKeyManager.getKeyOwner(keyId);
+    const bodyUserId = typeof req.body?.userId === 'string' ? req.body.userId : undefined;
+    const authRes = await authorizeKeyProvision(req, keyOwner || bodyUserId);
+
+    if (!authRes.isAdmin && !authRes.authorized) {
       res.status(403).json({ success: false, error: 'Forbidden' });
       return;
     }
-    const result = apiKeyManager.revokeKey(keyId, userId);
+
+    const expectedOwner = authRes.isAdmin
+      ? undefined
+      : authRes.authenticatedUserId || bodyUserId;
+    const result = await apiKeyManager.revokeKeyAsync(keyId, expectedOwner);
     if (!result.revoked) {
       const code = result.reason?.startsWith('Forbidden') ? 403 : 404;
       res.status(code).json({ success: false, error: result.reason || 'Key not found' });
@@ -624,8 +733,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/images/inspect', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(InspectImageSchema, req.body, res);
+    if (!body) return;
     try {
-      const data = await executeGatewayTool('vistaro_inspect_image', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_inspect_image', body, gatewayDeps, makeAuthContext(req));
       res.json({ success: true, data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -633,8 +744,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/slicer/suggest', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(SuggestLayoutsSchema, req.body, res);
+    if (!body) return;
     try {
-      const data = await executeGatewayTool('vistaro_suggest_layouts', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_suggest_layouts', body, gatewayDeps, makeAuthContext(req));
       res.json({ success: true, data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -642,8 +755,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/slicer/calculate', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(CalculateSlicesSchema, req.body, res);
+    if (!body) return;
     try {
-      const data = await executeGatewayTool('vistaro_calculate_slices', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_calculate_slices', body, gatewayDeps, makeAuthContext(req));
       res.json({ success: true, data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -651,8 +766,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/slicer/slice-svg', requireSlicer, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(SliceSvgSchema, req.body, res);
+    if (!body) return;
     try {
-      const data = await executeGatewayTool('vistaro_slice_storyboard_grid', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_slice_storyboard_grid', body, gatewayDeps, makeAuthContext(req));
       res.json({ success: true, data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -660,8 +777,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/motion/plan', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(PlanMotionSchema, req.body, res);
+    if (!body) return;
     try {
-      const data = await executeGatewayTool('vistaro_plan_motion_video', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_plan_motion_video', body, gatewayDeps, makeAuthContext(req));
       res.json({ success: true, data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -669,9 +788,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/generations', requireGen, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(CreateGenerationSchema, req.body, res);
+    if (!body) return;
     try {
-      // Strictly bind generation ownership & credits to req.agentAuth.userId (ignores body.userId)
-      const data = await executeGatewayTool('vistaro_generate_ai_video', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_generate_ai_video', body, gatewayDeps, makeAuthContext(req));
       res.status(202).json({ success: true, ...data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -707,8 +827,10 @@ export function createApiServer(config: ApiServerConfig = {}) {
   });
 
   app.post('/api/v1/uploads/presign', requireWrite, async (req: AuthenticatedAgentRequest, res: Response) => {
+    const body = validateBody(PresignUploadSchema, req.body, res);
+    if (!body) return;
     try {
-      const data = await executeGatewayTool('vistaro_create_presigned_upload', req.body || {}, gatewayDeps, makeAuthContext(req));
+      const data = await executeGatewayTool('vistaro_create_presigned_upload', body, gatewayDeps, makeAuthContext(req));
       res.json({ success: true, ...data });
     } catch (err) {
       mapGatewayErrorToHttp(res, err);
@@ -731,20 +853,17 @@ export function createApiServer(config: ApiServerConfig = {}) {
   ]);
 
   app.post('/api/v1/tools/execute', requireRead, async (req: AuthenticatedAgentRequest, res: Response) => {
-    const { tool, args } = req.body || {};
-    if (!tool || typeof tool !== 'string') {
-      res.status(400).json({ success: false, error: 'Missing required field: tool' });
-      return;
-    }
+    const body = validateBody<{ tool: string; args?: Record<string, any> }>(ToolExecuteSchema, req.body, res);
+    if (!body) return;
 
     try {
-      const isDirectGatewayTool = GATEWAY_TOOL_SET.has(tool);
-      const targetTool = isDirectGatewayTool ? tool : 'vistaro_browser_dispatch';
-      const targetArgs = isDirectGatewayTool ? (args || {}) : { tool, args: args || {} };
+      const isDirectGatewayTool = GATEWAY_TOOL_SET.has(body.tool);
+      const targetTool = isDirectGatewayTool ? body.tool : 'vistaro_browser_dispatch';
+      const targetArgs = isDirectGatewayTool ? (body.args || {}) : { tool: body.tool, args: body.args || {} };
       const data = await executeGatewayTool(targetTool, targetArgs, gatewayDeps, makeAuthContext(req));
       res.json({
         success: data?.success !== false,
-        tool,
+        tool: body.tool,
         data,
         timestamp: new Date().toISOString(),
       });

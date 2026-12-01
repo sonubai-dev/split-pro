@@ -6,6 +6,7 @@ import {
   inspectImageSource,
   planMotionVideoHeadless,
   sliceSvgStoryboardHeadless,
+  suggestLayoutsHeadless,
 } from '../src/server/agentGateway.js';
 
 export interface ToolDefinition {
@@ -61,21 +62,27 @@ export const toolsCatalog: ToolDefinition[] = [
   {
     name: 'vistaro_suggest_layouts',
     description:
-      'Apply pre-configured storyboard and social layouts (e.g. 3x1 Instagram seamless carousel, 3x3 grid, comic sequence).',
+      'Suggest storyboard and social carousel/grid layouts headlessly (or sync with open studio tab when browser bridge is attached).',
     schema: {
+      width: z.number().min(1).optional().describe('Source image width in pixels (defaults to 1920)'),
+      height: z.number().min(1).optional().describe('Source image height in pixels (defaults to 1080)'),
       intent: z
         .enum([
           'carousel_instagram',
+          'instagram_carousel',
+          'instagram_mosaic_9',
           'grid_3x3',
           'grid_2x2',
           'storyboard_horizontal',
           'storyboard_vertical',
+          'webtoon_strip',
           'custom',
         ])
         .optional()
         .describe('Intended design layout type'),
     },
-    handler: async (args: any) => dispatchToBrowser('suggest_layouts', args),
+    handler: async (args: any) =>
+      suggestLayoutsHeadless(Number(args?.width) || 1920, Number(args?.height) || 1080, args?.intent),
   },
   {
     name: 'vistaro_reorder_panels',

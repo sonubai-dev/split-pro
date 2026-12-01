@@ -69,10 +69,16 @@ export interface AgentAuthContext {
   rateLimitPerMin: number;
 }
 
+export interface RevocationStore {
+  isRevoked(keyId: string): Promise<boolean>;
+  markRevoked(keyId: string, userId?: string): Promise<void>;
+}
+
 export interface ApiKeyManagerConfig {
   signingSecret?: string;
   masterApiKey?: string;
   persistFilePath?: string;
+  revocationStore?: RevocationStore;
 }
 
 const VALID_SCOPES_SET = new Set<string>(ALL_API_KEY_SCOPES);
@@ -102,39 +108,84 @@ function toPublicRecord(entry: StoredApiKeyEntry): ApiKeyPublicRecord {
 }
 
 /**
+ * Optional Vercel KV / Upstash Redis REST adapter for cross-instance revocation.
+ */
+export function createEnvRevocationStore(): RevocationStore | undefined {
+  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return undefined;
+
+  const base = url.replace(/\/+$/, '');
+  return {
+    async isRevoked(keyId: string): Promise<boolean> {
+      try {
+        const res = await fetch(`${base}/get/${encodeURIComponent(`vistaro:revoked:${keyId}`)}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return false;
+        const json = (await res.json()) as { result?: string | null };
+        return Boolean(json?.result);
+      } catch {
+        return false;
+      }
+    },
+    async markRevoked(keyId: string): Promise<void> {
+      try {
+        await fetch(`${base}/set/${encodeURIComponent(`vistaro:revoked:${keyId}`)}/1`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch {
+        // Best-effort network sync
+      }
+    },
+  };
+}
+
+/**
  * Cryptographic API key manager supporting:
  * - Hash-indexed in-memory key store with optional local JSON persistence
- * - HMAC-SHA256 verifiable token payloads surviving serverless cold starts
- * - Per-key revocation and sliding-window rate limiting
+ * - HMAC-SHA256 verifiable token payloads surviving serverless cold starts (`.` delimited)
+ * - Cross-instance async revocation store support + instant revocation
+ * - Per-key sliding-window rate limiting with stale-bucket pruning
  * - Timing-safe env master key override (`VISTARO_API_KEY`)
  */
 export class ApiKeyManager {
   private readonly signingSecret: string;
   private readonly masterApiKey?: string;
   private readonly persistFilePath?: string;
+  private readonly revocationStore?: RevocationStore;
   private readonly keysByHash = new Map<string, StoredApiKeyEntry>();
   private readonly keyHashById = new Map<string, string>();
   private readonly revokedKeyIds = new Set<string>();
   private readonly rateBuckets = new Map<string, number[]>();
 
   constructor(config: ApiKeyManagerConfig = {}) {
-    this.signingSecret =
+    const resolvedSecret =
       config.signingSecret ||
       process.env.API_KEY_SECRET ||
-      process.env.VISTARO_ADMIN_SECRET ||
-      'dev_vistaro_key_signing_secret_2026';
-    this.masterApiKey = config.masterApiKey ?? process.env.VISTARO_API_KEY;
-    this.persistFilePath = config.persistFilePath;
+      process.env.VISTARO_ADMIN_SECRET;
 
-    if (
-      !config.signingSecret &&
-      !process.env.API_KEY_SECRET &&
-      !process.env.VISTARO_ADMIN_SECRET
-    ) {
+    const isProd =
+      process.env.NODE_ENV === 'production' ||
+      process.env.VERCEL_ENV === 'production';
+
+    if (!resolvedSecret && isProd) {
+      throw new Error(
+        '[VistaroAI Keys] Fatal: API_KEY_SECRET (or VISTARO_ADMIN_SECRET) must be set in production.'
+      );
+    }
+
+    if (!resolvedSecret) {
       console.warn(
         '[VistaroAI Keys] Warning: using development fallback API_KEY_SECRET. Set API_KEY_SECRET in production.'
       );
     }
+
+    this.signingSecret = resolvedSecret || 'dev_vistaro_key_signing_secret_2026';
+    this.masterApiKey = config.masterApiKey ?? process.env.VISTARO_API_KEY;
+    this.persistFilePath = config.persistFilePath;
+    this.revocationStore = config.revocationStore ?? createEnvRevocationStore();
 
     this.loadFromDisk();
   }
@@ -145,6 +196,60 @@ export class ApiKeyManager {
       .update(`${keyId}.${payloadB64Url}`, 'utf8')
       .digest('hex')
       .slice(0, 32);
+  }
+
+  private parseSignedToken(
+    trimmed: string
+  ): { keyId: string; payloadB64Url: string; providedSig: string } | null {
+    if (!trimmed.startsWith('vst_live_')) return null;
+    const body = trimmed.slice('vst_live_'.length);
+
+    // Primary dot-separated format: vk_<hex>.<payloadB64Url>.<sigHex>
+    const dotParts = body.split('.');
+    if (dotParts.length === 3 && dotParts[0].startsWith('vk_')) {
+      return {
+        keyId: dotParts[0],
+        payloadB64Url: dotParts[1],
+        providedSig: dotParts[2],
+      };
+    }
+
+    // Legacy underscore fallback for existing vk_<hex>_<payload>_<sig> tokens
+    const firstSep = body.indexOf('_', 3); // skip `vk_`
+    const lastSep = body.lastIndexOf('_');
+    if (firstSep > 3 && lastSep > firstSep) {
+      return {
+        keyId: body.slice(0, firstSep),
+        payloadB64Url: body.slice(firstSep + 1, lastSep),
+        providedSig: body.slice(lastSep + 1),
+      };
+    }
+
+    return null;
+  }
+
+  private decodeVerifiedToken(
+    trimmed: string
+  ): { decoded: SignedTokenPayload; keyId: string } | null {
+    const parsed = this.parseSignedToken(trimmed);
+    if (!parsed) return null;
+
+    const expectedSig = this.signPayload(parsed.keyId, parsed.payloadB64Url);
+    if (!timingSafeMatch(parsed.providedSig, expectedSig)) {
+      return null;
+    }
+
+    try {
+      const decoded = JSON.parse(
+        Buffer.from(parsed.payloadB64Url, 'base64url').toString('utf8')
+      ) as SignedTokenPayload;
+      if (!decoded || decoded.id !== parsed.keyId || !decoded.uid) {
+        return null;
+      }
+      return { decoded, keyId: parsed.keyId };
+    } catch {
+      return null;
+    }
   }
 
   private loadFromDisk(): void {
@@ -197,8 +302,14 @@ export class ApiKeyManager {
     rateLimitPerMin?: number;
   } = {}): ProvisionedApiKey {
     const keyId = `vk_${crypto.randomBytes(5).toString('hex')}`;
-    const userId = (opts.userId || 'user_default').trim() || 'user_default';
-    const name = (opts.name || 'AI Agent Key').trim().slice(0, 100) || 'AI Agent Key';
+    const userId =
+      typeof opts.userId === 'string' && opts.userId.trim()
+        ? opts.userId.trim()
+        : 'user_default';
+    const name =
+      typeof opts.name === 'string' && opts.name.trim()
+        ? opts.name.trim().slice(0, 100)
+        : 'AI Agent Key';
     const scopes = sanitizeScopes(opts.scopes);
     const rateLimitPerMin =
       typeof opts.rateLimitPerMin === 'number' && opts.rateLimitPerMin > 0
@@ -216,7 +327,7 @@ export class ApiKeyManager {
     };
     const payloadB64Url = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
     const signature = this.signPayload(keyId, payloadB64Url);
-    const rawKey = `vst_live_${keyId}_${payloadB64Url}_${signature}`;
+    const rawKey = `vst_live_${keyId}.${payloadB64Url}.${signature}`;
     const prefix = `${rawKey.slice(0, 18)}...${rawKey.slice(-4)}`;
 
     const entry: StoredApiKeyEntry = {
@@ -253,7 +364,6 @@ export class ApiKeyManager {
       return { valid: false, reason: 'missing' };
     }
 
-    // 1. Environment master key check (timing-safe)
     if (this.masterApiKey && timingSafeMatch(trimmed, this.masterApiKey)) {
       return {
         valid: true,
@@ -273,7 +383,6 @@ export class ApiKeyManager {
       };
     }
 
-    // 2. Stored hash lookup
     const hash = sha256Hex(trimmed);
     const stored = this.keysByHash.get(hash);
     if (stored) {
@@ -289,63 +398,58 @@ export class ApiKeyManager {
       };
     }
 
-    // 3. Stateless HMAC-signed token verification (survives serverless cold starts)
-    if (!trimmed.startsWith('vst_live_')) {
+    const verified = this.decodeVerifiedToken(trimmed);
+    if (!verified) {
       return { valid: false, reason: 'invalid_key' };
     }
-    const body = trimmed.slice('vst_live_'.length);
-    const parts = body.split('_');
-    // vk_<hex> splits into ['vk', '<hex>', '<payloadB64>', '<sig>'] -> 4 parts
-    if (parts.length !== 4) {
-      return { valid: false, reason: 'invalid_key' };
-    }
-    const keyId = `${parts[0]}_${parts[1]}`;
-    const payloadB64Url = parts[2];
-    const providedSig = parts[3];
-
-    if (this.revokedKeyIds.has(keyId)) {
+    if (this.revokedKeyIds.has(verified.keyId)) {
       return { valid: false, reason: 'revoked' };
     }
 
-    const expectedSig = this.signPayload(keyId, payloadB64Url);
-    if (!timingSafeMatch(providedSig, expectedSig)) {
-      return { valid: false, reason: 'invalid_key' };
+    const hydrated: StoredApiKeyEntry = {
+      keyId: verified.decoded.id,
+      keyHash: hash,
+      prefix: `${trimmed.slice(0, 18)}...${trimmed.slice(-4)}`,
+      name: 'Verified Stateless Key',
+      userId: verified.decoded.uid,
+      scopes: sanitizeScopes(verified.decoded.sc),
+      rateLimitPerMin:
+        typeof verified.decoded.rl === 'number' && verified.decoded.rl > 0
+          ? verified.decoded.rl
+          : 120,
+      status: 'active',
+      createdAt: new Date(verified.decoded.iat || Date.now()).toISOString(),
+      lastUsedAt: new Date().toISOString(),
+      requestCount: 1,
+    };
+    this.keysByHash.set(hash, hydrated);
+    this.keyHashById.set(hydrated.keyId, hash);
+
+    return {
+      valid: true,
+      isMaster: false,
+      record: toPublicRecord(hydrated),
+    };
+  }
+
+  public async verifyKeyAsync(rawKey: string | null | undefined): Promise<VerifyKeyResult> {
+    const syncRes = this.verifyKey(rawKey);
+    if (!syncRes.valid || syncRes.isMaster || !syncRes.record) {
+      return syncRes;
     }
 
-    try {
-      const decoded = JSON.parse(
-        Buffer.from(payloadB64Url, 'base64url').toString('utf8')
-      ) as SignedTokenPayload;
-
-      if (!decoded || decoded.id !== keyId || !decoded.uid) {
-        return { valid: false, reason: 'invalid_key' };
+    if (this.revocationStore) {
+      const revokedRemotely = await this.revocationStore.isRevoked(syncRes.record.keyId);
+      if (revokedRemotely) {
+        this.revokedKeyIds.add(syncRes.record.keyId);
+        const storedHash = this.keyHashById.get(syncRes.record.keyId);
+        const entry = storedHash ? this.keysByHash.get(storedHash) : undefined;
+        if (entry) entry.status = 'revoked';
+        return { valid: false, reason: 'revoked' };
       }
-
-      const hydrated: StoredApiKeyEntry = {
-        keyId: decoded.id,
-        keyHash: hash,
-        prefix: `${trimmed.slice(0, 18)}...${trimmed.slice(-4)}`,
-        name: 'Verified Stateless Key',
-        userId: decoded.uid,
-        scopes: sanitizeScopes(decoded.sc),
-        rateLimitPerMin:
-          typeof decoded.rl === 'number' && decoded.rl > 0 ? decoded.rl : 120,
-        status: 'active',
-        createdAt: new Date(decoded.iat || Date.now()).toISOString(),
-        lastUsedAt: new Date().toISOString(),
-        requestCount: 1,
-      };
-      this.keysByHash.set(hash, hydrated);
-      this.keyHashById.set(hydrated.keyId, hash);
-
-      return {
-        valid: true,
-        isMaster: false,
-        record: toPublicRecord(hydrated),
-      };
-    } catch {
-      return { valid: false, reason: 'invalid_key' };
     }
+
+    return syncRes;
   }
 
   public listKeys(userId?: string): ApiKeyPublicRecord[] {
@@ -355,6 +459,14 @@ export class ApiKeyManager {
       results.push(toPublicRecord(entry));
     }
     return results.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  public getKeyOwner(keyIdOrRaw: string): string | null {
+    const hash = this.keyHashById.get(keyIdOrRaw) || sha256Hex(keyIdOrRaw);
+    const entry = this.keysByHash.get(hash);
+    if (entry) return entry.userId;
+    const verified = this.decodeVerifiedToken(keyIdOrRaw);
+    return verified?.decoded.uid ?? null;
   }
 
   public revokeKey(
@@ -375,11 +487,23 @@ export class ApiKeyManager {
 
     const entry = hash ? this.keysByHash.get(hash) : undefined;
     if (!entry) {
-      if (keyIdOrRaw.startsWith('vk_')) {
+      // Support raw signed vst_live_... token revocation on stateless instances
+      const verified = this.decodeVerifiedToken(keyIdOrRaw);
+      if (verified) {
+        if (expectedUserId && verified.decoded.uid !== expectedUserId) {
+          return { revoked: false, reason: 'Forbidden: key belongs to a different user' };
+        }
+        this.revokedKeyIds.add(verified.keyId);
+        this.saveToDisk();
+        return { revoked: true };
+      }
+
+      if (keyIdOrRaw.startsWith('vk_') && !expectedUserId) {
         this.revokedKeyIds.add(keyIdOrRaw);
         this.saveToDisk();
         return { revoked: true };
       }
+
       return { revoked: false, reason: 'Key not found' };
     }
 
@@ -397,6 +521,23 @@ export class ApiKeyManager {
     };
   }
 
+  public async revokeKeyAsync(
+    keyIdOrRaw: string,
+    expectedUserId?: string
+  ): Promise<{ revoked: boolean; reason?: string; record?: ApiKeyPublicRecord }> {
+    const res = this.revokeKey(keyIdOrRaw, expectedUserId);
+    if (res.revoked && this.revocationStore) {
+      const resolvedId =
+        res.record?.keyId ||
+        this.parseSignedToken(keyIdOrRaw)?.keyId ||
+        (keyIdOrRaw.startsWith('vk_') ? keyIdOrRaw : undefined);
+      if (resolvedId) {
+        await this.revocationStore.markRevoked(resolvedId, res.record?.userId);
+      }
+    }
+    return res;
+  }
+
   public hasScope(scopes: ApiKeyScope[], required?: ApiKeyScope): boolean {
     if (!required) return true;
     return scopes.includes('admin') || scopes.includes(required);
@@ -408,6 +549,16 @@ export class ApiKeyManager {
   ): { allowed: boolean; remaining: number; resetSeconds: number } {
     const now = Date.now();
     const windowStart = now - 60_000;
+
+    // Opportunistically prune stale buckets to bound memory
+    if (this.rateBuckets.size > 1000) {
+      for (const [bucketKey, timestamps] of this.rateBuckets.entries()) {
+        if (!timestamps.length || timestamps[timestamps.length - 1] <= windowStart) {
+          this.rateBuckets.delete(bucketKey);
+        }
+      }
+    }
+
     const existing = this.rateBuckets.get(keyId) || [];
     const recent = existing.filter((ts) => ts > windowStart);
 
@@ -425,6 +576,101 @@ export class ApiKeyManager {
       remaining: Math.max(0, maxPerMin - recent.length),
       resetSeconds: 60,
     };
+  }
+}
+
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAtMs: number } | null = null;
+
+async function defaultLoadGoogleCerts(): Promise<Record<string, string>> {
+  if (cachedGoogleCerts && Date.now() < cachedGoogleCerts.expiresAtMs) {
+    return cachedGoogleCerts.certs;
+  }
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Google Firebase X509 certificates (${res.status}).`);
+  }
+  const cacheControl = res.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600_000;
+  const certs = (await res.json()) as Record<string, string>;
+  cachedGoogleCerts = { certs, expiresAtMs: Date.now() + ttlMs };
+  return certs;
+}
+
+/**
+ * Cryptographically verifies a Firebase Auth ID token (RS256 signature, kid, iss, aud, exp, sub).
+ */
+export async function verifyFirebaseIdToken(
+  token: string,
+  options: {
+    projectId?: string;
+    certsLoader?: () => Promise<Record<string, string>>;
+  } = {}
+): Promise<{ valid: boolean; uid?: string; email?: string; reason?: string }> {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      return { valid: false, reason: 'Malformed JWT structure' };
+    }
+    const [headerB64, payloadB64, sigB64] = parts;
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    if (header?.alg !== 'RS256' || typeof header?.kid !== 'string' || !header.kid) {
+      return { valid: false, reason: 'Unsupported JWT algorithm or missing kid' };
+    }
+
+    const loader = options.certsLoader || defaultLoadGoogleCerts;
+    const certs = await loader();
+    const pemCert = certs?.[header.kid];
+    if (!pemCert) {
+      return { valid: false, reason: 'Unknown Firebase signing key ID' };
+    }
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`, 'utf8');
+    verifier.end();
+    const sigBuf = Buffer.from(sigB64, 'base64url');
+    const sigValid = verifier.verify(pemCert, sigBuf);
+    if (!sigValid) {
+      return { valid: false, reason: 'Invalid JWT RS256 signature' };
+    }
+
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const uid = payload.user_id || payload.sub;
+    const projectId =
+      options.projectId ||
+      process.env.FIREBASE_PROJECT_ID ||
+      process.env.VITE_FIREBASE_PROJECT_ID;
+
+    if (typeof uid !== 'string' || !uid) {
+      return { valid: false, reason: 'Missing JWT subject' };
+    }
+    if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+      return { valid: false, reason: 'Expired Firebase token' };
+    }
+    if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+      return { valid: false, reason: 'Invalid iat claim' };
+    }
+    if (projectId) {
+      if (payload.aud !== projectId || payload.iss !== `https://securetoken.google.com/${projectId}`) {
+        return { valid: false, reason: 'Token aud/iss mismatch' };
+      }
+    } else if (
+      typeof payload.iss !== 'string' ||
+      !payload.iss.startsWith('https://securetoken.google.com/')
+    ) {
+      return { valid: false, reason: 'Invalid Firebase issuer' };
+    }
+
+    return {
+      valid: true,
+      uid,
+      email: typeof payload.email === 'string' ? payload.email : undefined,
+    };
+  } catch {
+    return { valid: false, reason: 'JWT verification error' };
   }
 }
 
@@ -460,12 +706,12 @@ export interface AuthenticatedAgentRequest extends Request {
   agentAuth?: AgentAuthContext;
 }
 
-export function authenticateAgentRequest(
+export async function authenticateAgentRequest(
   req: AuthenticatedAgentRequest,
   res: Response,
   keyManager: ApiKeyManager,
   options: { requiredScope?: ApiKeyScope; allowPublicDemo?: boolean } = {}
-): AgentAuthContext | null {
+): Promise<AgentAuthContext | null> {
   const rawKey = extractApiKey(req);
 
   if (!rawKey && options.allowPublicDemo) {
@@ -489,7 +735,7 @@ export function authenticateAgentRequest(
     return demoCtx;
   }
 
-  const verification = keyManager.verifyKey(rawKey);
+  const verification = await keyManager.verifyKeyAsync(rawKey);
   if (!verification.valid || !verification.record) {
     res.setHeader('WWW-Authenticate', 'Bearer realm="VistaroAI Agent Gateway"');
     res.status(401).json({
@@ -541,8 +787,8 @@ export function createApiKeyAuthMiddleware(
   keyManager: ApiKeyManager,
   options: { requiredScope?: ApiKeyScope; allowPublicDemo?: boolean } = {}
 ) {
-  return (req: AuthenticatedAgentRequest, res: Response, next: NextFunction) => {
-    const auth = authenticateAgentRequest(req, res, keyManager, options);
+  return async (req: AuthenticatedAgentRequest, res: Response, next: NextFunction) => {
+    const auth = await authenticateAgentRequest(req, res, keyManager, options);
     if (!auth) return;
     next();
   };

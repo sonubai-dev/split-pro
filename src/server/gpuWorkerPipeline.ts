@@ -288,6 +288,9 @@ export class DistributedGpuQueue {
 
     const mediaUrl = event.outputMediaUrl || (event as unknown as { videoUrl?: string }).videoUrl;
     const rec = this.jobRecords.get(event.jobId);
+    if (rec?.status === 'cancelled') {
+      return { processed: false, error: 'Job already cancelled.' };
+    }
     if (rec) {
       rec.status = event.status;
       rec.currentStep = event.currentStep;

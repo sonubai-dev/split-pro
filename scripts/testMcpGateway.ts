@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import express from 'express';
 import http from 'http';
 import {
@@ -636,11 +637,281 @@ async function testTask4UnifiedGatewayAndOpenApi() {
   console.log('✅ Task 4 Tests Passed!\n');
 }
 
+async function testReviewSecurityAndHardeningFixes() {
+  console.log('--- REVIEW FIX PASS: SECURITY, AUTH, SSRF, SVG XSS, ZIP SLIP & ZOD VALIDATION ---');
+
+  // 1. Production mode fail-closed when API_KEY_SECRET unset
+  const prevNodeEnv = process.env.NODE_ENV;
+  const prevApiKeySecret = process.env.API_KEY_SECRET;
+  const prevAdminSecret = process.env.VISTARO_ADMIN_SECRET;
+  try {
+    process.env.NODE_ENV = 'production';
+    delete process.env.API_KEY_SECRET;
+    delete process.env.VISTARO_ADMIN_SECRET;
+    assert.throws(() => new ApiKeyManager(), /API_KEY_SECRET/);
+  } finally {
+    process.env.NODE_ENV = prevNodeEnv;
+    if (prevApiKeySecret !== undefined) process.env.API_KEY_SECRET = prevApiKeySecret;
+    if (prevAdminSecret !== undefined) process.env.VISTARO_ADMIN_SECRET = prevAdminSecret;
+  }
+
+  // 2. Underscore/question-mark in userId survives cold-start token verification & raw revocation
+  const sharedRevocations = new Set<string>();
+  const sharedStore = {
+    isRevoked: async (keyId: string) => sharedRevocations.has(keyId),
+    markRevoked: async (keyId: string) => {
+      sharedRevocations.add(keyId);
+    },
+  };
+  const mgrA = new ApiKeyManager({ signingSecret: 'cross_instance_secret', revocationStore: sharedStore });
+  const mgrB = new ApiKeyManager({ signingSecret: 'cross_instance_secret', revocationStore: sharedStore });
+  const trickyUserKey = mgrA.createKey({ userId: 'uid_special_?_test', name: 'Special Chars' });
+  const coldVerify = await mgrB.verifyKeyAsync(trickyUserKey.key);
+  assert.equal(coldVerify.valid, true, 'Special chars in userId must survive cold-start token parse');
+  assert.equal(coldVerify.record?.userId, 'uid_special_?_test');
+
+  // Revoke using RAW key on cold instance B with ownership check
+  const wrongOwnerRevoke = await mgrB.revokeKeyAsync(trickyUserKey.key, 'other_user');
+  assert.equal(wrongOwnerRevoke.revoked, false);
+  const okRevoke = await mgrB.revokeKeyAsync(trickyUserKey.key, 'uid_special_?_test');
+  assert.equal(okRevoke.revoked, true);
+  const postCrossRevoke = await mgrA.verifyKeyAsync(trickyUserKey.key);
+  assert.equal(postCrossRevoke.valid, false, 'Cross-instance revocation store must block key on instance A');
+
+  // 3. Firebase RS256 JWT verification & strict privilege/ownership boundaries
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const x509Pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const makeJwt = (payload: Record<string, any>, sign = true, alg = 'RS256') => {
+    const hdr = Buffer.from(JSON.stringify({ alg, kid: 'test_kid_1', typ: 'JWT' })).toString('base64url');
+    const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    if (!sign) return `${hdr}.${body}.forgedsig`;
+    const signer = crypto.createSign('RSA-SHA256');
+    signer.update(`${hdr}.${body}`);
+    const sig = signer.sign(privateKey).toString('base64url');
+    return `${hdr}.${body}.${sig}`;
+  };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const validUserJwt = makeJwt({
+    sub: 'firebase_uid_real',
+    user_id: 'firebase_uid_real',
+    iss: 'https://securetoken.google.com/vistaro-test',
+    aud: 'vistaro-test',
+    iat: nowSec - 10,
+    exp: nowSec + 300,
+  });
+  const forgedJwt = makeJwt(
+    {
+      sub: 'victim_uid',
+      user_id: 'victim_uid',
+      iss: 'https://securetoken.google.com/vistaro-test',
+      aud: 'vistaro-test',
+      iat: nowSec - 10,
+      exp: nowSec + 300,
+    },
+    false,
+    'none'
+  );
+
+  const prevReqAuth = process.env.VISTARO_REQUIRE_PROVISION_AUTH;
+  process.env.VISTARO_REQUIRE_PROVISION_AUTH = 'true';
+  const { app, gpuQueue } = createApiServer({
+    enableRateLimit: false,
+    apiKeySecret: 'review_secret_2026',
+    firebaseProjectId: 'vistaro-test',
+    firebaseCertsLoader: async () => ({ test_kid_1: x509Pem }),
+    revocationStore: sharedStore,
+  });
+  const srv = http.createServer(app);
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  const baseUrl = `http://127.0.0.1:${(srv.address() as any).port}`;
+
+  try {
+    // 3a. Forged unsigned JWT blocked
+    const forgedKeyRes = await fetch(`${baseUrl}/api/keys`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${forgedJwt}`,
+      },
+      body: JSON.stringify({ userId: 'victim_uid', name: 'Forged' }),
+    });
+    assert.equal(forgedKeyRes.status, 403, 'Forged unsigned JWT MUST be rejected');
+
+    // 3b. Valid RS256 user JWT cannot escalate to admin OR mint key for victim_uid
+    const escalatedRes = await fetch(`${baseUrl}/api/keys`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${validUserJwt}`,
+      },
+      body: JSON.stringify({
+        userId: 'victim_uid',
+        name: 'User Key',
+        scopes: ['mcp:read', 'slicer:write', 'generations:write', 'admin'],
+      }),
+    });
+    assert.equal(escalatedRes.status, 201);
+    const createdUserKey = await escalatedRes.json();
+    assert.equal(createdUserKey.userId, 'firebase_uid_real', 'Non-admin userId must derive from verified JWT sub');
+    assert.equal(createdUserKey.scopes.includes('admin'), false, 'Non-admin must NOT grant itself admin scope');
+
+    // 3c. Non-admin cannot enumerate keys without userId or another user's keys
+    const listAllRes = await fetch(`${baseUrl}/api/keys`, {
+      headers: { Authorization: `Bearer ${validUserJwt}` },
+    });
+    assert.equal(listAllRes.status, 403, 'Non-admin cannot omit userId to list all keys');
+
+    const listOtherRes = await fetch(`${baseUrl}/api/keys?userId=victim_uid`, {
+      headers: { Authorization: `Bearer ${validUserJwt}` },
+    });
+    assert.equal(listOtherRes.status, 403, 'Non-admin cannot list another users keys');
+
+    // 4. IPv6 [::1], fe80::1, unresolvable host return 400 (never 500)
+    const v6Loop = await fetch(`${baseUrl}/api/v1/images/inspect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({ url: 'http://[::1]:4001/secret.png' }),
+    });
+    assert.equal(v6Loop.status, 400, 'Bracketed IPv6 loopback must return 400 not 500');
+
+    const v6LinkLocal = await fetch(`${baseUrl}/api/v1/images/inspect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({ url: 'http://[febf::1]/secret.png' }),
+    });
+    assert.equal(v6LinkLocal.status, 400, 'fe80::/10 link-local IPv6 must return 400');
+
+    // 5. Zod validation prevents NaN slices, constructor prototype lookup, non-string /api/keys TypeError
+    const nanCalcRes = await fetch(`${baseUrl}/api/v1/slicer/calculate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({ width: 'not-a-number', height: 1000 }),
+    });
+    assert.equal(nanCalcRes.status, 400);
+
+    const protoMotionRes = await fetch(`${baseUrl}/api/v1/motion/plan`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({ slideCount: 3, aspectRatio: 'constructor' }),
+    });
+    assert.equal(protoMotionRes.status, 400);
+
+    const badKeyBodyRes = await fetch(`${baseUrl}/api/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${validUserJwt}` },
+      body: JSON.stringify({ name: { bad: 1 } }),
+    });
+    assert.equal(badKeyBodyRes.status, 400);
+
+    // 6. SVG XSS, Doctype block, <?xml?> prolog preservation & Zip Slip prevention
+    const doctypeRes = await fetch(`${baseUrl}/api/v1/slicer/slice-svg`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({
+        svgContent: '<!DOCTYPE svg [<!ENTITY x "y">]><svg width="400" height="400"></svg>',
+      }),
+    });
+    assert.equal(doctypeRes.status, 400, 'DOCTYPE/ENTITY must be rejected');
+
+    const xssSvg = `<?xml version="1.0" encoding="UTF-8"?>
+      <!-- storyboard comment > -->
+      <svg xmlns="http://www.w3.org/2000/svg" width="800" height="400" viewBox="0 0 800 400">
+        <script>alert('xss')</script>
+        <foreignObject width="100" height="100"><body xmlns="http://www.w3.org/1999/xhtml"><p>hi</p></body></foreignObject>
+        <rect x="0" y="0" width="800" height="400" onclick="steal()" onload="steal()" fill="#123456"/>
+        <a href="javascript:alert(1)"><text x="10" y="20">Link</text></a>
+      </svg>`;
+    const cleanSliceRes = await fetch(`${baseUrl}/api/v1/slicer/slice-svg`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({
+        svgContent: xssSvg,
+        splitMode: 'vertical',
+        parts: 2,
+        prefix: '../../evil/path',
+      }),
+    });
+    assert.equal(cleanSliceRes.status, 200);
+    const cleanSliceJson = await cleanSliceRes.json();
+    assert.ok(!cleanSliceJson.data.panels[0].svg.includes('<script'), 'Script tags must be stripped');
+    assert.ok(!cleanSliceJson.data.panels[0].svg.includes('<foreignObject'), 'foreignObject must be stripped');
+    assert.ok(!cleanSliceJson.data.panels[0].svg.includes('onclick='), 'Event handlers must be stripped');
+    assert.ok(!cleanSliceJson.data.panels[0].svg.includes('javascript:'), 'javascript: URIs must be stripped');
+    assert.ok(!cleanSliceJson.data.panels[0].svg.includes('storyboard comment'), 'Pre-root comments must not leak into innerContent');
+    assert.ok(!cleanSliceJson.data.panels[0].filename.includes('..'), 'Zip slip .. path must be sanitized');
+    assert.ok(!cleanSliceJson.data.panels[0].filename.includes('/'), 'Zip slip slash must be sanitized');
+
+    // 7. DoS cap on customVLines > 50
+    const dosLinesRes = await fetch(`${baseUrl}/api/v1/slicer/calculate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': createdUserKey.key },
+      body: JSON.stringify({
+        width: 2000,
+        height: 2000,
+        splitMode: 'custom',
+        customVLines: Array.from({ length: 100 }, (_, i) => i * 10 + 5),
+      }),
+    });
+    assert.equal(dosLinesRes.status, 400, 'Excessive custom split lines must return 400');
+
+    // 8. MCP Host header injection blocked on webhookCallbackUrl + customVLines/autoOrientation preserved
+    const hostGenRes = await fetch(`${baseUrl}/api/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        Host: 'attacker.evil.com',
+        Authorization: `Bearer ${createdUserKey.key}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 77,
+        method: 'tools/call',
+        params: {
+          name: 'vistaro_generate_ai_video',
+          arguments: { prompt: 'Ocean aerial shot at golden hour' },
+        },
+      }),
+    });
+    assert.equal(hostGenRes.status, 200);
+    const hostGenRpc = await hostGenRes.json();
+    const enqOut = JSON.parse(hostGenRpc.result.content[0].text);
+    assert.ok(!enqOut.streamUrl.includes('attacker.evil.com'), 'Spoofed Host must NOT reach returned streamUrl');
+
+    // Check internal job queue status didn't get attacker webhook & doesn't overwrite cancelled status
+    await fetch(`${baseUrl}/api/v1/generations/${enqOut.jobId}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${createdUserKey.key}` },
+    });
+    gpuQueue.handleWorkerWebhook(
+      {
+        jobId: enqOut.jobId,
+        status: 'completed',
+        currentStep: 4,
+        totalSteps: 4,
+        progressPercent: 100,
+        stepMessage: 'Late completion',
+        outputMediaUrl: 'https://cdn.vistaro.io/late.mp4',
+      },
+      true
+    );
+    assert.equal(gpuQueue.getJobStatus(enqOut.jobId)?.status, 'cancelled', 'Late webhook must not overwrite cancelled status');
+  } finally {
+    srv.close();
+    if (prevReqAuth !== undefined) process.env.VISTARO_REQUIRE_PROVISION_AUTH = prevReqAuth;
+    else delete process.env.VISTARO_REQUIRE_PROVISION_AUTH;
+  }
+
+  console.log('✅ Review Fix Pass Tests Passed!\n');
+}
+
 async function main() {
   await testTask1ApiKeyService();
   await testTask2HeadlessGateway();
   await testTask3McpServer();
   await testTask4UnifiedGatewayAndOpenApi();
+  await testReviewSecurityAndHardeningFixes();
 }
 
 main().catch((err) => {

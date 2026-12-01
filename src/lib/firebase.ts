@@ -320,38 +320,61 @@ export async function resetPassword(email: string) {
 }
 
 /**
- * Save or update user's Agent API Key in Firestore
+ * Save or update user's Agent API Key & keyId in Firestore
  */
-export async function saveUserApiKey(userId: string, key: string, name = 'Default Agent Key') {
-  if (!userId) return;
+export async function saveUserApiKey(
+  userId: string,
+  key: string,
+  name = 'Default Agent Key',
+  keyId?: string
+) {
+  if (!userId || !db) return;
   try {
     const keyRef = doc(db, 'users', userId, 'apiKeys', 'default');
-    await setDoc(keyRef, {
-      key,
-      name,
-      createdAt: serverTimestamp(),
-      lastUsedAt: serverTimestamp(),
-    }, { merge: true });
+    await setDoc(
+      keyRef,
+      {
+        key,
+        keyId: keyId || null,
+        name,
+        createdAt: serverTimestamp(),
+        lastUsedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
   } catch (err) {
     console.warn('Could not save API key to Firestore:', err);
   }
 }
 
 /**
- * Retrieve user's Agent API Key from Firestore
+ * Retrieve user's Agent API Key record (key + keyId) from Firestore
  */
-export async function getUserApiKey(userId: string): Promise<string | null> {
-  if (!userId) return null;
+export async function getUserApiKeyRecord(
+  userId: string
+): Promise<{ key: string; keyId: string | null } | null> {
+  if (!userId || !db) return null;
   try {
     const keyRef = doc(db, 'users', userId, 'apiKeys', 'default');
     const snap = await getDoc(keyRef);
     if (snap.exists()) {
-      return snap.data()?.key || null;
+      const data = snap.data();
+      if (data?.key) {
+        return { key: String(data.key), keyId: data.keyId ? String(data.keyId) : null };
+      }
     }
   } catch (err) {
-    console.warn('Could not fetch API key from Firestore:', err);
+    console.warn('Could not fetch API key record from Firestore:', err);
   }
   return null;
+}
+
+/**
+ * Retrieve user's Agent API Key from Firestore
+ */
+export async function getUserApiKey(userId: string): Promise<string | null> {
+  const rec = await getUserApiKeyRecord(userId);
+  return rec?.key || null;
 }
 
 /**

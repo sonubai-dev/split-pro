@@ -176,8 +176,7 @@ export async function executeGatewayTool(
         intensity: 1.0,
         curve: 'ease-in-out',
       };
-      const callbackBase =
-        context.baseUrl || process.env.APP_URL || 'http://localhost:4001';
+      const callbackBase = (process.env.APP_URL || 'http://localhost:4001').replace(/\/+$/, '');
 
       const payload: GpuWorkerJobPayload = {
         jobId,
@@ -414,7 +413,21 @@ export function createVistaroMcpServer(
           .max(50)
           .optional()
           .describe('Slice count when splitMode=vertical|horizontal|auto'),
+        autoOrientation: z
+          .enum(['balanced', 'vertical', 'horizontal'])
+          .optional()
+          .describe('Orientation bias when splitMode=auto'),
         preset: z.string().optional().describe('Optional preset ID (e.g. instagram-carousel-3)'),
+        customVLines: z
+          .array(z.number().min(1))
+          .max(50)
+          .optional()
+          .describe('Custom X pixel split coordinates when splitMode=custom'),
+        customHLines: z
+          .array(z.number().min(1))
+          .max(50)
+          .optional()
+          .describe('Custom Y pixel split coordinates when splitMode=custom'),
         horizontalGap: z.number().min(0).optional().describe('Horizontal gap in px'),
         verticalGap: z.number().min(0).optional().describe('Vertical gap in px'),
         outerMargin: z.number().min(0).optional().describe('Outer inset margin in px'),
@@ -637,8 +650,13 @@ export function createVistaroMcpServer(
 }
 
 function resolveRequestBaseUrl(req: Request): string {
+  const configuredAppUrl = process.env.APP_URL?.trim();
+  if (configuredAppUrl) {
+    return configuredAppUrl.replace(/\/+$/, '');
+  }
+  const forwardedProto = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+  const proto = forwardedProto === 'https' || req.protocol === 'https' ? 'https' : 'http';
   const host = req.get('host') || 'localhost:4001';
-  const proto = req.get('x-forwarded-proto') === 'https' || req.protocol === 'https' ? 'https' : 'http';
   return `${proto}://${host}`;
 }
 
@@ -655,7 +673,7 @@ export function mountMcpRoutes(app: Express, deps: McpGatewayDeps): void {
 
   // 1. Modern MCP Streamable HTTP (POST/GET/DELETE /api/mcp)
   app.post('/api/mcp', async (req: Request, res: Response) => {
-    const auth = authenticateAgentRequest(req, res, deps.apiKeyManager, {
+    const auth = await authenticateAgentRequest(req, res, deps.apiKeyManager, {
       requiredScope: 'mcp:read',
       allowPublicDemo,
     });
@@ -698,8 +716,8 @@ export function mountMcpRoutes(app: Express, deps: McpGatewayDeps): void {
     }
   });
 
-  app.get('/api/mcp', (req: Request, res: Response) => {
-    const auth = authenticateAgentRequest(req, res, deps.apiKeyManager, {
+  app.get('/api/mcp', async (req: Request, res: Response) => {
+    const auth = await authenticateAgentRequest(req, res, deps.apiKeyManager, {
       requiredScope: 'mcp:read',
       allowPublicDemo,
     });
@@ -714,8 +732,8 @@ export function mountMcpRoutes(app: Express, deps: McpGatewayDeps): void {
     });
   });
 
-  app.delete('/api/mcp', (req: Request, res: Response) => {
-    const auth = authenticateAgentRequest(req, res, deps.apiKeyManager, {
+  app.delete('/api/mcp', async (req: Request, res: Response) => {
+    const auth = await authenticateAgentRequest(req, res, deps.apiKeyManager, {
       requiredScope: 'mcp:read',
       allowPublicDemo,
     });
@@ -725,7 +743,7 @@ export function mountMcpRoutes(app: Express, deps: McpGatewayDeps): void {
 
   // 2. Legacy MCP SSE Transport (GET /api/mcp/sse + POST /api/mcp/message)
   app.get('/api/mcp/sse', async (req: Request, res: Response) => {
-    const auth = authenticateAgentRequest(req, res, deps.apiKeyManager, {
+    const auth = await authenticateAgentRequest(req, res, deps.apiKeyManager, {
       requiredScope: 'mcp:read',
       allowPublicDemo,
     });
@@ -757,7 +775,7 @@ export function mountMcpRoutes(app: Express, deps: McpGatewayDeps): void {
   });
 
   app.post('/api/mcp/message', async (req: Request, res: Response) => {
-    const auth = authenticateAgentRequest(req, res, deps.apiKeyManager, {
+    const auth = await authenticateAgentRequest(req, res, deps.apiKeyManager, {
       requiredScope: 'mcp:read',
       allowPublicDemo,
     });
@@ -781,6 +799,12 @@ export function mountMcpRoutes(app: Express, deps: McpGatewayDeps): void {
       return;
     }
 
-    await session.transport.handlePostMessage(req as any, res, req.body);
+    try {
+      await session.transport.handlePostMessage(req as any, res, req.body);
+    } catch (err: any) {
+      if (!res.headersSent) {
+        res.status(400).json({ error: err?.message || 'Invalid MCP SSE message payload.' });
+      }
+    }
   });
 }

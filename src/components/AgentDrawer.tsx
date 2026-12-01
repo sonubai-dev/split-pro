@@ -47,7 +47,7 @@ import {
 } from '../agent/tools';
 import { AgentAccessState, ToolName } from '../agent/types';
 import { getCyberpunkStoryboardSample } from '../lib/sampleArtGenerator';
-import { auth, saveUserApiKey, getUserApiKey, revokeUserApiKey } from '../lib/firebase';
+import { auth, saveUserApiKey, getUserApiKeyRecord, revokeUserApiKey } from '../lib/firebase';
 
 interface AgentDrawerProps {
   isOpen: boolean;
@@ -80,19 +80,27 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
 
   const [isMcpLive, setIsMcpLive] = useState(false);
 
-  const apiBase = import.meta.env.VITE_API_BASE_URL || '';
-  const publicOrigin =
-    apiBase || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
+  const rawApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
+  const apiBase = rawApiBase ? rawApiBase.replace(/\/+$/, '') : '';
+  const publicOrigin = (
+    apiBase || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000')
+  ).replace(/\/+$/, '');
   const mcpStreamUrl = `${publicOrigin}/api/mcp`;
   const mcpSseUrl = `${publicOrigin}/api/mcp/sse`;
   const openApiUrl = `${publicOrigin}/api/openapi.json`;
 
-  // Agent API Key state
+  const [authUid, setAuthUid] = useState<string>(() => auth?.currentUser?.uid || 'anon');
+  const storageKeyName = `vistaro_agent_api_key:${authUid}`;
+  const storageKeyIdName = `vistaro_agent_api_key_id:${authUid}`;
+
+  // Agent API Key state (scoped cleanly per authenticated uid)
   const [apiKey, setApiKey] = useState<string | null>(() => {
-    return typeof window !== 'undefined' ? localStorage.getItem('vistaro_agent_api_key') : null;
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(`vistaro_agent_api_key:${auth?.currentUser?.uid || 'anon'}`);
   });
   const [apiKeyId, setApiKeyId] = useState<string | null>(() => {
-    return typeof window !== 'undefined' ? localStorage.getItem('vistaro_agent_api_key_id') : null;
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(`vistaro_agent_api_key_id:${auth?.currentUser?.uid || 'anon'}`);
   });
   const [showApiKey, setShowApiKey] = useState(false);
   const [isGeneratingKey, setIsGeneratingKey] = useState(false);
@@ -105,32 +113,77 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
     credits?: number;
   } | null>(null);
 
-  // Load API key from Firebase if logged in
+  // Sync account switches & sign-outs so API keys never leak across sessions
+  useEffect(() => {
+    if (!auth || typeof auth.onAuthStateChanged !== 'function') return;
+    const unsub = auth.onAuthStateChanged((user: any) => {
+      const nextUid = user?.uid || 'anon';
+      setAuthUid(nextUid);
+      setGatewayTestResult(null);
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('vistaro_agent_api_key');
+        localStorage.removeItem('vistaro_agent_api_key_id');
+        setApiKey(localStorage.getItem(`vistaro_agent_api_key:${nextUid}`));
+        setApiKeyId(localStorage.getItem(`vistaro_agent_api_key_id:${nextUid}`));
+      }
+      if (user?.uid) {
+        getUserApiKeyRecord(user.uid).then((rec) => {
+          if (rec?.key) {
+            setApiKey(rec.key);
+            setApiKeyId(rec.keyId);
+            localStorage.setItem(`vistaro_agent_api_key:${user.uid}`, rec.key);
+            if (rec.keyId) localStorage.setItem(`vistaro_agent_api_key_id:${user.uid}`, rec.keyId);
+          }
+        });
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Load API key record from Firebase when drawer opens
   useEffect(() => {
     if (!isOpen) return;
-    const currentUser = auth.currentUser;
-    if (currentUser) {
-      getUserApiKey(currentUser.uid).then((remoteKey) => {
-        if (remoteKey) {
-          setApiKey(remoteKey);
-          localStorage.setItem('vistaro_agent_api_key', remoteKey);
+    const currentUser = auth?.currentUser;
+    if (currentUser?.uid) {
+      getUserApiKeyRecord(currentUser.uid).then((rec) => {
+        if (rec?.key) {
+          setApiKey(rec.key);
+          setApiKeyId(rec.keyId);
+          localStorage.setItem(`vistaro_agent_api_key:${currentUser.uid}`, rec.key);
+          if (rec.keyId) localStorage.setItem(`vistaro_agent_api_key_id:${currentUser.uid}`, rec.keyId);
         }
       });
     }
   }, [isOpen]);
 
+  const buildProvisionAuthHeaders = async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const currentUser = auth?.currentUser;
+    if (currentUser && typeof (currentUser as any).getIdToken === 'function') {
+      try {
+        const idToken = await (currentUser as any).getIdToken();
+        if (idToken) headers.Authorization = `Bearer ${idToken}`;
+      } catch {
+        // Optional ID token
+      }
+    }
+    return headers;
+  };
+
   const handleGenerateApiKey = async () => {
     try {
       setIsGeneratingKey(true);
-      const currentUser = auth.currentUser;
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (currentUser && typeof (currentUser as any).getIdToken === 'function') {
-        try {
-          const idToken = await (currentUser as any).getIdToken();
-          if (idToken) headers.Authorization = `Bearer ${idToken}`;
-        } catch {
-          // Optional Firebase ID token
-        }
+      const currentUser = auth?.currentUser;
+      const headers = await buildProvisionAuthHeaders();
+
+      // Revoke existing active key before minting replacement to prevent orphaned active keys
+      const previousTargetId = apiKeyId || apiKey;
+      if (previousTargetId) {
+        await fetch(`${apiBase}/api/keys/${encodeURIComponent(previousTargetId)}/revoke`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ userId: currentUser?.uid || 'user_default' }),
+        }).catch(() => {});
       }
 
       const res = await fetch(`${apiBase}/api/keys`, {
@@ -144,6 +197,11 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
 
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          throw new Error(
+            errBody?.message || 'Sign in with your Vistaro account to mint production API keys.'
+          );
+        }
         throw new Error(errBody?.message || errBody?.error || `HTTP ${res.status}`);
       }
 
@@ -154,11 +212,11 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
       setApiKey(newKey);
       setApiKeyId(newKeyId);
       setGatewayTestResult(null);
-      localStorage.setItem('vistaro_agent_api_key', newKey);
-      if (newKeyId) localStorage.setItem('vistaro_agent_api_key_id', newKeyId);
+      localStorage.setItem(storageKeyName, newKey);
+      if (newKeyId) localStorage.setItem(storageKeyIdName, newKeyId);
 
-      if (currentUser) {
-        await saveUserApiKey(currentUser.uid, newKey);
+      if (currentUser?.uid) {
+        await saveUserApiKey(currentUser.uid, newKey, 'Vistaro Studio Agent Key', newKeyId);
       }
 
       await navigator.clipboard.writeText(newKey).catch(() => {});
@@ -169,8 +227,9 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
       );
     } catch (err: any) {
       console.error('Failed to generate API key:', err);
+      const isSignInRequired = String(err?.message || '').toLowerCase().includes('sign in');
       onToast(
-        'Gateway Unavailable',
+        isSignInRequired ? 'Authentication Required' : 'Gateway Unavailable',
         err?.message || 'Ensure API server is running (`npm run server:dev`) to mint verified keys.',
         'error'
       );
@@ -182,35 +241,37 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
   const handleRevokeApiKey = async () => {
     try {
       const targetId = apiKeyId || apiKey;
-      const currentUser = auth.currentUser;
+      const currentUser = auth?.currentUser;
       if (targetId) {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (currentUser && typeof (currentUser as any).getIdToken === 'function') {
-          try {
-            const idToken = await (currentUser as any).getIdToken();
-            if (idToken) headers.Authorization = `Bearer ${idToken}`;
-          } catch {
-            // Optional ID token
-          }
-        }
-        await fetch(`${apiBase}/api/keys/${encodeURIComponent(targetId)}/revoke`, {
+        const headers = await buildProvisionAuthHeaders();
+        const res = await fetch(`${apiBase}/api/keys/${encodeURIComponent(targetId)}/revoke`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ userId: currentUser?.uid || 'user_default' }),
-        }).catch(() => {});
+        });
+        if (!res.ok && res.status !== 404) {
+          const errJson = await res.json().catch(() => ({}));
+          onToast(
+            'Revocation Error',
+            errJson?.error || errJson?.message || `Failed to revoke key (HTTP ${res.status}).`,
+            'error'
+          );
+          return;
+        }
       }
 
       setApiKey(null);
       setApiKeyId(null);
       setGatewayTestResult(null);
-      localStorage.removeItem('vistaro_agent_api_key');
-      localStorage.removeItem('vistaro_agent_api_key_id');
-      if (currentUser) {
+      localStorage.removeItem(storageKeyName);
+      localStorage.removeItem(storageKeyIdName);
+      if (currentUser?.uid) {
         await revokeUserApiKey(currentUser.uid);
       }
       onToast('API Key Revoked', 'Your agent key is revoked across MCP & REST endpoints.', 'info');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to revoke API key:', err);
+      onToast('Revocation Error', err?.message || 'Unable to reach API server to revoke key.', 'error');
     }
   };
 
@@ -243,7 +304,7 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
         setGatewayTestResult({
           ok: false,
           latencyMs,
-          message: errJson?.message || `Rejected (whoami=${whoamiRes.status}, mcp=${mcpRes.status}). Try Regenerate if server restarted.`,
+          message: errJson?.message || `Rejected (whoami=${whoamiRes.status}, mcp=${mcpRes.status}). Try Regenerate if key was revoked.`,
         });
         return;
       }
@@ -713,17 +774,17 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                 </span>
                 <div>
                   <h4 className="text-xs font-bold font-mono">
-                    {isMcpLive ? 'MCP BRIDGE: CONNECTED' : 'MCP BRIDGE: STANDBY'}
+                    {isMcpLive ? 'MCP & GATEWAY: LIVE + BROWSER CONNECTED' : 'MCP & REST GATEWAY: READY'}
                   </h4>
                   <p className="text-[11px] opacity-80">
                     {isMcpLive
-                      ? 'Live on ws://localhost:3001. External agents can control this browser window.'
-                      : 'Run "npm run mcp" in terminal to connect Claude Desktop or ChatGPT.'}
+                      ? 'Headless MCP (/api/mcp) + Live Browser Studio bridge (ws://localhost:3001) active.'
+                      : 'Headless MCP URL (/api/mcp) & /api/v1/* active. Optionally run "npm run mcp" for live tab relay.'}
                   </p>
                 </div>
               </div>
               <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-black/10 dark:bg-white/10">
-                Port 3001 / 3002
+                /api/mcp
               </span>
             </div>
 
@@ -1019,18 +1080,18 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                   onClick={() =>
                     copyToClipboard(
                       `curl -X POST "${publicOrigin}/api/v1/slicer/calculate" -H "Authorization: Bearer ${apiKey || '<YOUR_KEY>'}" -H "Content-Type: application/json" -d '{"width":3240,"height":1350,"splitMode":"vertical","parts":3}'`,
-                      'SSE Endpoint URL',
+                      'Direct REST API cURL',
                       'cURL Command Copied'
                     )
                   }
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#E05D26] hover:bg-[#C94E1B] text-white transition-colors flex items-center gap-1.5"
                 >
-                  {copiedType === 'SSE Endpoint URL' ? (
+                  {copiedType === 'Direct REST API cURL' ? (
                     <Check className="w-3.5 h-3.5" />
                   ) : (
                     <Copy className="w-3.5 h-3.5" />
                   )}
-                  <span>{copiedType === 'SSE Endpoint URL' ? 'Copied!' : 'Copy cURL'}</span>
+                  <span>{copiedType === 'Direct REST API cURL' ? 'Copied!' : 'Copy cURL'}</span>
                 </button>
               </div>
               <p className="text-[11px] text-gray-600 dark:text-gray-300">
