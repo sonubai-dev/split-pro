@@ -6,7 +6,6 @@ import { ToastContainer } from './components/ToastContainer';
 import { PwaUpdateToast } from './components/PwaUpdateToast';
 
 // Lazy-loaded Views and Modals to reduce initial bundle from 2.2MB to < 180kB
-const Dashboard = lazy(() => import('./components/Dashboard').then((m) => ({ default: m.Dashboard })));
 const MotionVideoStudio = lazy(() =>
   import('./components/MotionVideoStudio').then((m) => ({ default: m.MotionVideoStudio }))
 );
@@ -106,7 +105,7 @@ export default function App() {
 
   // Studio Auth Gate & Intent Preservation state
   interface PendingStudioIntent {
-    view: 'slicer' | 'video' | 'dashboard' | 'gen-studio';
+    view: 'slicer' | 'video' | 'gen-studio';
     file?: File;
     files?: File[];
     sampleUrl?: string;
@@ -121,13 +120,13 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const { recentExports, addRecentExport, clearRecentExports } = useRecentExports();
   
-  // View routing: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio'
-  const [currentView, setCurrentView] = useState<'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio'>('home');
+  // View routing: 'home' | 'slicer' | 'video' | 'gen-studio'
+  const [currentView, setCurrentView] = useState<'home' | 'slicer' | 'video' | 'gen-studio'>('home');
   const [genStudioVideoUrl, setGenStudioVideoUrl] = useState<string | null>(null);
 
   // Studio access check (Firebase auth popup gate disabled for open studio testing)
   const requireAuth = useCallback(
-    (_targetView: 'slicer' | 'video' | 'dashboard' | 'gen-studio', _intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
+    (_targetView: 'slicer' | 'video' | 'gen-studio', _intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
       if (userProfile?.status === 'suspended') {
         addToast(
           'Account Suspended',
@@ -658,7 +657,7 @@ export default function App() {
         onGoHome={() => setCurrentView('home')}
         currentView={currentView}
         onNavigate={(v) => {
-          if (v === 'slicer' || v === 'video' || v === 'dashboard') {
+          if (v === 'slicer' || v === 'video' || v === 'gen-studio') {
             if (requireAuth(v)) setCurrentView(v);
           } else {
             setCurrentView(v);
@@ -684,7 +683,7 @@ export default function App() {
           {currentView === 'home' && (
             <LandingPage
               onGetStarted={() => {
-                if (requireAuth('dashboard')) setCurrentView('dashboard');
+                if (requireAuth('slicer')) setCurrentView('slicer');
               }}
               onOpenSlicer={() => {
                 if (requireAuth('slicer')) setCurrentView('slicer');
@@ -711,46 +710,7 @@ export default function App() {
                 }
               }}
               onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
-                  if (requireAuth(v)) setCurrentView(v);
-                } else {
-                  setCurrentView(v);
-                }
-              }}
-              onOpenAdminPanel={() => setIsAdminModalOpen(true)}
-            />
-          )}
-
-          {currentView === 'dashboard' && (
-            <Dashboard
-              onOpenSlicer={() => {
-                if (requireAuth('slicer')) setCurrentView('slicer');
-              }}
-              onOpenVideoStudio={() => {
-                if (requireAuth('video')) setCurrentView('video');
-              }}
-              onImageSelected={(file) => {
-                if (requireAuth('slicer', { file })) {
-                  loadImageFromFile(file);
-                  setCurrentView('slicer');
-                }
-              }}
-              onImagesSelected={(files) => {
-                if (requireAuth('slicer', { files })) {
-                  loadImagesFromFiles(files);
-                  setCurrentView('slicer');
-                }
-              }}
-              onSampleSelected={(url, name) => {
-                if (requireAuth('slicer', { sampleUrl: url, sampleName: name })) {
-                  loadImageFromUrl(url, name || 'sample_image.jpg');
-                  setCurrentView('slicer');
-                }
-              }}
-              recentExports={recentExports}
-              onClearRecentExports={clearRecentExports}
-              onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
+                if (v === 'slicer' || v === 'video') {
                   if (requireAuth(v)) setCurrentView(v);
                 } else {
                   setCurrentView(v);
@@ -762,9 +722,9 @@ export default function App() {
 
           {currentView === 'gen-studio' && (
             <GenerativeAiStudio
-              onBackToDashboard={() => setCurrentView('dashboard')}
+              onBackToDashboard={() => setCurrentView('home')}
               onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
+                if (v === 'slicer' || v === 'video' || v === 'gen-studio') {
                   if (requireAuth(v)) setCurrentView(v);
                 } else {
                   setCurrentView(v);
@@ -784,9 +744,9 @@ export default function App() {
 
           {currentView === 'video' && (
             <MotionVideoStudio
-              onBackToDashboard={() => setCurrentView('dashboard')}
+              onBackToDashboard={() => setCurrentView('home')}
               onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'dashboard' || v === 'gen-studio') {
+                if (v === 'slicer' || v === 'video') {
                   if (requireAuth(v)) setCurrentView(v);
                 } else {
                   setCurrentView(v);
@@ -827,10 +787,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCurrentView('dashboard')}
+                    onClick={() => setCurrentView('home')}
                     className="px-4 py-2.5 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                   >
-                    Back to Dashboard
+                    Back to Home
                   </button>
                 </div>
               </div>

@@ -15,7 +15,6 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { Footer } from './Footer';
-import { RealisticAiPipelineHero } from './RealisticAiPipelineHero';
 import {
   getCyberpunkStoryboardSample,
   getSeamlessPanoramaSample,
@@ -31,7 +30,7 @@ interface LandingPageProps {
   onImageSelected?: (file: File) => void;
   onImagesSelected?: (files: File[]) => void;
   onSampleSelected?: (url: string, name: string) => void;
-  onNavigate?: (view: 'home' | 'dashboard' | 'slicer' | 'video') => void;
+  onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
   onOpenAdminPanel?: () => void;
 }
 
@@ -80,29 +79,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F6F2] dark:bg-[#0B0E14] text-slate-900 dark:text-slate-100 transition-colors flex flex-col selection:bg-[#E05D26]/20 selection:text-[#E05D26]">
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0A0A0A] text-zinc-900 dark:text-zinc-100 transition-colors flex flex-col selection:bg-[#0284C7] selection:text-white">
       {/* =========================================================================
           HERO: 5-SECOND BENEFIT CLARITY
           ========================================================================= */}
       <section className="relative pt-12 sm:pt-16 pb-8 px-4 sm:px-6 max-w-5xl mx-auto w-full flex flex-col items-center text-center">
         {/* Instant Privacy & Quality Badge */}
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/20 text-[#E05D26] text-xs font-semibold mb-5 shadow-2xs">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 dark:bg-sky-500/15 border border-sky-500/20 text-[#0284C7] dark:text-[#38BDF8] text-xs font-semibold mb-5 shadow-2xs">
           <ShieldCheck className="w-3.5 h-3.5" />
           <span>The #1 Visual Tool • 100% In-Browser &amp; Private • Zero Cloud Uploads</span>
         </div>
 
         {/* Primary Benefit Headline */}
-        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-slate-950 dark:text-white leading-[1.12] mb-4 max-w-4xl">
+        <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-zinc-950 dark:text-white leading-[1.12] mb-4 max-w-4xl">
           The Best Tool for Visual Creators &amp; Businesses
         </h1>
 
         {/* Storyboard to Carousel & Reels Callout */}
-        <p className="text-base sm:text-xl md:text-2xl font-bold text-[#E05D26] mb-3 max-w-3xl">
+        <p className="text-base sm:text-xl md:text-2xl font-bold text-[#0284C7] dark:text-[#38BDF8] mb-3 max-w-3xl">
           Turn a single storyboard image into seamless carousels or viral reels.
         </p>
 
         {/* Human, Actionable Subtitle */}
-        <p className="text-sm sm:text-base md:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8">
+        <p className="text-sm sm:text-base md:text-lg text-zinc-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed mb-8">
           No complex video editing or Photoshop required. Slice wide storyboards and panoramas into seamless Instagram swipe carousels, or animate them into cinematic 60 FPS 4K motion reels in seconds.
         </p>
 
@@ -111,7 +110,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <button
             type="button"
             onClick={onOpenSlicer}
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 group"
+            className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-[#0284C7] hover:bg-[#0369A1] shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 group"
           >
             <Scissors className="w-4 h-4 group-hover:rotate-12 transition-transform" />
             <span>Launch Storyboard Slicer</span>
@@ -121,44 +120,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <button
             type="button"
             onClick={onOpenVideoStudio}
-            className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-800 shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100 bg-white dark:bg-[#141414] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-2"
           >
-            <Film className="w-4 h-4 text-[#E05D26]" />
+            <Film className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8]" />
             <span>Launch Motion Reel Studio</span>
           </button>
         </div>
 
-        {/* Realistic Interactive AI Pipeline Showcase */}
-        <div className="w-full max-w-5xl mb-8">
-          <RealisticAiPipelineHero
-            onOpenSlicerWithSample={(url, name) => {
-              if (onSampleSelected) {
-                onSampleSelected(url, name);
-              } else {
-                onOpenSlicer();
-              }
-            }}
-            onOpenVideoStudio={onOpenVideoStudio}
-            onOpenSlicer={onOpenSlicer}
-          />
-        </div>
-
         {/* Trust Badges */}
-        <div className="flex items-center justify-center gap-6 sm:gap-8 text-xs text-slate-500 dark:text-slate-400 flex-wrap">
+        <div className="flex items-center justify-center gap-6 sm:gap-8 text-xs text-zinc-500 dark:text-zinc-400 flex-wrap">
           <span className="flex items-center gap-1.5 font-medium">
             <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             100% Client-Side RAM
           </span>
           <span className="flex items-center gap-1.5 font-medium">
-            <Zap className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <Zap className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
             Sub-Pixel Zero Gaps
           </span>
           <span className="flex items-center gap-1.5 font-medium">
-            <Play className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <Play className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
             Hardware WebCodecs 4K
           </span>
           <span className="flex items-center gap-1.5 font-medium">
-            <Download className="w-3.5 h-3.5 text-[#E05D26]" />
+            <Download className="w-3.5 h-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
             Instant Numbered ZIP
           </span>
         </div>
@@ -167,34 +151,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =========================================================================
           3 CORE CAPABILITY COLUMNS (CLEAN & BREATHABLE)
           ========================================================================= */}
-      <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full border-t border-slate-200 dark:border-slate-800/80">
+      <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full border-t border-zinc-200 dark:border-zinc-800">
         <div className="mb-8 text-center sm:text-left">
-          <span className="text-xs font-bold text-[#E05D26] uppercase tracking-wider block mb-1">
+          <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] uppercase tracking-wider block mb-1">
             Built for Visual Creators &amp; Businesses
           </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
             Turn single storyboard images into high-impact formats
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Column 1: Instagram Carousel */}
-          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] flex flex-col justify-between shadow-2xs hover:border-[#E05D26]/40 transition-colors">
+          <div className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] flex flex-col justify-between shadow-2xs hover:border-[#0284C7]/50 dark:hover:border-[#0284C7]/50 transition-colors">
             <div>
-              <div className="w-9 h-9 rounded-xl bg-pink-500/10 text-pink-600 dark:text-pink-400 flex items-center justify-center font-bold mb-3.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center font-bold mb-3.5">
                 <Smartphone className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-bold text-slate-950 dark:text-white mb-2">
+              <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-2">
                 01. Seamless Carousel
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
                 Split panoramic photos and wide illustrations into 2–10 connected 4:5 slides. Followers swipe continuously with zero seams or awkward borders.
               </p>
             </div>
             <button
               type="button"
               onClick={() => handleLoadSample('carousel')}
-              className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-[#E05D26] hover:text-[#C94E1B] flex items-center gap-1 cursor-pointer"
+              className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 text-xs font-bold text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] flex items-center gap-1 cursor-pointer"
             >
               <span>Create Carousel</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -202,22 +186,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Column 2: Webtoon & Comic Strips */}
-          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] flex flex-col justify-between shadow-2xs hover:border-[#E05D26]/40 transition-colors">
+          <div className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] flex flex-col justify-between shadow-2xs hover:border-[#0284C7]/50 dark:hover:border-[#0284C7]/50 transition-colors">
             <div>
               <div className="w-9 h-9 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold mb-3.5">
                 <Palette className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-bold text-slate-950 dark:text-white mb-2">
+              <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-2">
                 02. Webtoon & Manga Strip
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
                 Automatic gutter detection scans horizontal panel gaps and slices 10,000px+ vertical scrolls into standard mobile heights without cutting through text.
               </p>
             </div>
             <button
               type="button"
               onClick={() => handleLoadSample('webtoon')}
-              className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-[#E05D26] hover:text-[#C94E1B] flex items-center gap-1 cursor-pointer"
+              className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 text-xs font-bold text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] flex items-center gap-1 cursor-pointer"
             >
               <span>Slice Comic Strip</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -225,22 +209,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Column 3: 4K Motion Video */}
-          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] flex flex-col justify-between shadow-2xs hover:border-[#E05D26]/40 transition-colors">
+          <div className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] flex flex-col justify-between shadow-2xs hover:border-[#0284C7]/50 dark:hover:border-[#0284C7]/50 transition-colors">
             <div>
-              <div className="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center font-bold mb-3.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-500/10 text-[#0284C7] dark:text-[#38BDF8] flex items-center justify-center font-bold mb-3.5">
                 <Film className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-bold text-slate-950 dark:text-white mb-2">
+              <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-2">
                 03. 4K Motion Video
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mb-4">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mb-4">
                 Bring static art to life. Apply cinematic Ken Burns pan-and-zoom camera movements, sync an audio track, and render 60 FPS 4K MP4 reels via hardware WebCodecs.
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenVideoStudio}
-              className="pt-3 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-[#E05D26] hover:text-[#C94E1B] flex items-center gap-1 cursor-pointer"
+              className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 text-xs font-bold text-[#0284C7] hover:text-[#0369A1] dark:text-[#38BDF8] dark:hover:text-[#7DD3FC] flex items-center gap-1 cursor-pointer"
             >
               <span>Open Video Studio</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -252,49 +236,49 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =========================================================================
           HOW TO USE: 3 SIMPLE STEPS
           ========================================================================= */}
-      <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full border-t border-slate-200 dark:border-slate-800/80">
+      <section className="py-12 px-4 sm:px-6 max-w-5xl mx-auto w-full border-t border-zinc-200 dark:border-zinc-800">
         <div className="mb-8 text-center sm:text-left">
-          <span className="text-xs font-bold text-[#E05D26] uppercase tracking-wider block mb-1">
+          <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] uppercase tracking-wider block mb-1">
             Simple 3-Step Process
           </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-950 dark:text-white tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
             How to use Vistaro in under 30 seconds
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] shadow-2xs">
-            <div className="w-8 h-8 rounded-full bg-[#E05D26] text-white flex items-center justify-center font-bold text-sm mb-4">
+          <div className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] shadow-2xs">
+            <div className="w-8 h-8 rounded-full bg-[#0284C7] text-white flex items-center justify-center font-bold text-sm mb-4">
               1
             </div>
-            <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1.5">
+            <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-1.5">
               Copy or Prompt Your Storyboard
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
               Ask ChatGPT, Midjourney, or DALL-E for a 3-panel continuous wide storyboard, or use any panoramic illustration.
             </p>
           </div>
 
-          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] shadow-2xs">
-            <div className="w-8 h-8 rounded-full bg-[#E05D26] text-white flex items-center justify-center font-bold text-sm mb-4">
+          <div className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] shadow-2xs">
+            <div className="w-8 h-8 rounded-full bg-[#0284C7] text-white flex items-center justify-center font-bold text-sm mb-4">
               2
             </div>
-            <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1.5">
+            <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-1.5">
               Launch Studio &amp; Auto-Slice
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
               Open the Slicer or Video Studio. Vistaro automatically detects panel boundaries with sub-pixel zero-gap precision.
             </p>
           </div>
 
-          <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] shadow-2xs">
+          <div className="p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] shadow-2xs">
             <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm mb-4">
               3
             </div>
-            <h3 className="text-base font-bold text-slate-950 dark:text-white mb-1.5">
+            <h3 className="text-base font-bold text-zinc-950 dark:text-white mb-1.5">
               Download ZIP or 4K MP4 Reel
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
               Get an instant numbered ZIP of sequential 4:5 swipe slides or render a cinematic 60 FPS motion video ready to post.
             </p>
           </div>
@@ -304,12 +288,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* =========================================================================
           FAQ ACCORDION: 4 KEY QUESTIONS
           ========================================================================= */}
-      <section className="py-12 px-4 sm:px-6 max-w-3xl mx-auto w-full border-t border-slate-200 dark:border-slate-800/80">
+      <section className="py-12 px-4 sm:px-6 max-w-3xl mx-auto w-full border-t border-zinc-200 dark:border-zinc-800">
         <div className="text-center sm:text-left mb-6">
-          <span className="text-xs font-bold text-[#E05D26] uppercase tracking-wider block mb-1">
+          <span className="text-xs font-bold text-[#0284C7] dark:text-[#38BDF8] uppercase tracking-wider block mb-1">
             Questions Answered
           </span>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-950 dark:text-white tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-zinc-950 dark:text-white tracking-tight">
             Frequently asked questions
           </h2>
         </div>
@@ -320,22 +304,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             return (
               <div
                 key={index}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F131C] overflow-hidden"
+                className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] overflow-hidden"
               >
                 <button
                   type="button"
                   onClick={() => setOpenFaq(isOpen ? null : index)}
-                  className="w-full p-4 text-left flex items-center justify-between font-bold text-xs sm:text-sm text-slate-900 dark:text-white hover:text-[#E05D26] dark:hover:text-[#E05D26] transition-colors cursor-pointer"
+                  className="w-full p-4 text-left flex items-center justify-between font-bold text-xs sm:text-sm text-zinc-900 dark:text-white hover:text-[#0284C7] dark:hover:text-[#38BDF8] transition-colors cursor-pointer"
                 >
                   <span>{faq.q}</span>
                   <ChevronRight
-                    className={`w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0 ml-2 ${
-                      isOpen ? 'rotate-90 text-[#E05D26]' : ''
+                    className={`w-4 h-4 text-zinc-400 transition-transform duration-200 shrink-0 ml-2 ${
+                      isOpen ? 'rotate-90 text-[#0284C7] dark:text-[#38BDF8]' : ''
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-4 pb-4 pt-0 text-xs text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-100 dark:border-slate-800/60">
+                  <div className="px-4 pb-4 pt-0 text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed border-t border-zinc-100 dark:border-zinc-800/80">
                     {faq.a}
                   </div>
                 )}
@@ -349,18 +333,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           BOTTOM CALL TO ACTION
           ========================================================================= */}
       <section className="py-12 px-4 sm:px-6 max-w-4xl mx-auto w-full">
-        <div className="rounded-2xl border border-slate-300/80 dark:border-slate-800 bg-white dark:bg-[#0F131C] p-8 sm:p-12 text-center shadow-xs">
-          <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950 dark:text-white mb-2">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#141414] p-8 sm:p-12 text-center shadow-xs">
+          <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white mb-2">
             Ready to split your first artwork?
           </h3>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto mb-6">
+          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 max-w-md mx-auto mb-6">
             Free forever, 100% in-browser, no account required.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <button
               type="button"
               onClick={onOpenSlicer}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-[#E05D26] hover:bg-[#C94E1B] text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <Scissors className="w-4 h-4" />
               <span>Launch Slicer</span>
@@ -368,9 +352,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={onOpenVideoStudio}
-              className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all cursor-pointer flex items-center justify-center gap-2"
             >
-              <Film className="w-4 h-4 text-[#E05D26]" />
+              <Film className="w-4 h-4 text-[#0284C7] dark:text-[#38BDF8]" />
               <span>Motion Video Studio</span>
             </button>
           </div>

@@ -19,7 +19,6 @@ import {
   Menu,
   X,
   Home,
-  LayoutDashboard,
   Film,
   MoreHorizontal,
   ArrowRight,
@@ -40,8 +39,8 @@ interface AppHeaderProps {
   isExporting?: boolean;
   hasPanels: boolean;
   onGoHome?: () => void;
-  currentView?: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio';
-  onNavigate?: (view: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio') => void;
+  currentView?: 'home' | 'slicer' | 'video' | 'gen-studio';
+  onNavigate?: (view: 'home' | 'slicer' | 'video' | 'gen-studio') => void;
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
@@ -149,17 +148,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             >
               <Sparkles className="w-3 h-3" />
               <span>AI Studio</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('dashboard')}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
-                currentView === 'dashboard'
-                  ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              Dashboard
             </button>
           </nav>
         )}
@@ -452,21 +440,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>AI Studio (Higgsfield)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('dashboard');
-              setIsMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              currentView === 'dashboard'
-                ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Dashboard</span>
           </button>
           {onOpenAdminPanel && (
             <button

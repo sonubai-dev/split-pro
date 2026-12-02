@@ -32,7 +32,7 @@ import { extractPosterFrameSafe } from '../lib/posterFrame';
 
 interface GenerativeAiStudioProps {
   onBackToDashboard: () => void;
-  onNavigate: (view: 'home' | 'dashboard' | 'slicer' | 'video' | 'gen-studio') => void;
+  onNavigate: (view: 'home' | 'slicer' | 'video' | 'gen-studio') => void;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onImageForSlicer?: (file: File) => void;
   onVideoForMotionStudio?: (url: string) => void;

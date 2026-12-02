@@ -69,7 +69,7 @@ interface MediaSlide {
 
 interface MotionVideoStudioProps {
   onBackToDashboard: () => void;
-  onNavigate: (view: 'home' | 'dashboard' | 'slicer' | 'video') => void;
+  onNavigate: (view: 'home' | 'slicer' | 'video') => void;
   existingPanels?: PanelSlice[];
   initialVideoUrl?: string | null;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
@@ -450,7 +450,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer text-xs"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Dashboard</span>
+            <span className="hidden sm:inline">Home</span>
           </button>
           <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
           <div className="flex items-center gap-2">
