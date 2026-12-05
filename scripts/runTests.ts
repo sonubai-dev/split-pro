@@ -361,6 +361,92 @@ async function main() {
     details: gatewayDetails,
   });
 
+  // Test 26: Rendy Beat-Sync PCM onset detector & variable slide duration calculation
+  let beatSyncPassed = false;
+  let beatSyncDetails = 'Failed';
+  try {
+    const {
+      detectBeatsFromPcm,
+      buildBeatAlignedSlideDurations,
+      computeBeatPulseFactor,
+    } = await import('../src/video/beatSync');
+    const { calculateTotalDuration, resolveSlideMotion } = await import('../src/video/videoEngine');
+
+    const sampleRate = 8000;
+    const pcm = new Float32Array(sampleRate * 4); // 4 seconds at 120 BPM (beat every 0.5s)
+    for (let b = 0; b < 8; b++) {
+      const center = Math.round((b * 0.5 + 0.1) * sampleRate);
+      for (let i = 0; i < 320 && center + i < pcm.length; i++) {
+        pcm[center + i] = 0.85 * Math.sin(i * 0.25);
+      }
+    }
+    const beats = detectBeatsFromPcm(pcm, sampleRate);
+    const aligned = buildBeatAlignedSlideDurations(3, beats.beatTimesSec, 2.5, 2);
+    const pulseAtBeat = beats.beatTimesSec.length > 0 ? computeBeatPulseFactor(beats.beatTimesSec[0] + 0.02, beats.beatTimesSec) : 0;
+    const total = calculateTotalDuration({
+      aspectRatio: '9:16',
+      resolution: '1080p',
+      fps: 30,
+      durationPerSlide: 2.5,
+      slideDurationsSec: aligned,
+      beatSyncEnabled: true,
+      motionDefault: 'push_in',
+      transition: 'fade',
+      transitionDuration: 0.4,
+      easing: 'ease-in-out',
+      fitMode: 'cover',
+      slides: aligned.map((_, idx) => ({ id: `s${idx}`, panelIndex: idx, included: true, motion: 'push_in' })),
+    });
+    const randCam = resolveSlideMotion('random', 1);
+
+    beatSyncPassed =
+      beats.beatTimesSec.length >= 4 &&
+      beats.bpm >= 100 &&
+      beats.bpm <= 140 &&
+      aligned.length === 3 &&
+      pulseAtBeat > 0.7 &&
+      total > 3.0 &&
+      randCam === 'parallax_left';
+    beatSyncDetails = `beats=${beats.beatTimesSec.length}, bpm=${beats.bpm}, aligned=[${aligned.join(',')}], pulse=${pulseAtBeat.toFixed(2)}, total=${total}`;
+  } catch (e: any) {
+    beatSyncDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Rendy Beat-Sync PCM Onset Detector & Variable Timeline',
+    category: 'Video',
+    passed: beatSyncPassed,
+    durationMs: 4,
+    details: beatSyncDetails,
+  });
+
+  // Test 27: Rendy 6-Reel Variations Batch Generator
+  let variationsPassed = false;
+  let variationsDetails = 'Failed';
+  try {
+    const { generateRendyVariations } = await import('../src/video/rendyVariations');
+    const vars = generateRendyVariations(4, [0.5, 1.0, 1.5, 2.0, 2.5], 120);
+    const uniqueIds = new Set(vars.map((v) => v.id));
+    variationsPassed =
+      vars.length === 6 &&
+      uniqueIds.size === 6 &&
+      vars.every((v) => v.slideMotions.length === 4) &&
+      vars.some((v) => v.visualEffect === 'water_shimmer') &&
+      vars.some((v) => v.visualEffect === 'fire_embers') &&
+      vars.some((v) => Boolean(v.viralHookText));
+    variationsDetails = `count=${vars.length}, unique=${uniqueIds.size}, beatBpm=${vars[1]?.badge}`;
+  } catch (e: any) {
+    variationsDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Rendy 6-Reel Batch Variations & Procedural FX Generator',
+    category: 'Video',
+    passed: variationsPassed,
+    durationMs: 1,
+    details: variationsDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

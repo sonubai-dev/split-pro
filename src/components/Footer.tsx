@@ -22,8 +22,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenAdminPanel }) 
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">
               VistaroAI by SOLITA SOLUTIONS
             </span>
-            <span className="hidden sm:inline text-zinc-300 dark:text-zinc-700">·</span>
-            <span>All image & video processing 100% local in your browser</span>
           </div>
         </div>
 

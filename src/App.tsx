@@ -9,9 +9,6 @@ import { PwaUpdateToast } from './components/PwaUpdateToast';
 const MotionVideoStudio = lazy(() =>
   import('./components/MotionVideoStudio').then((m) => ({ default: m.MotionVideoStudio }))
 );
-const GenerativeAiStudio = lazy(() =>
-  import('./components/GenerativeAiStudio').then((m) => ({ default: m.GenerativeAiStudio }))
-);
 const EditorWorkspace = lazy(() =>
   import('./components/EditorWorkspace').then((m) => ({ default: m.EditorWorkspace }))
 );
@@ -105,7 +102,7 @@ export default function App() {
 
   // Studio Auth Gate & Intent Preservation state
   interface PendingStudioIntent {
-    view: 'slicer' | 'video' | 'gen-studio';
+    view: 'slicer' | 'video';
     file?: File;
     files?: File[];
     sampleUrl?: string;
@@ -120,13 +117,12 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const { recentExports, addRecentExport, clearRecentExports } = useRecentExports();
   
-  // View routing: 'home' | 'slicer' | 'video' | 'gen-studio'
-  const [currentView, setCurrentView] = useState<'home' | 'slicer' | 'video' | 'gen-studio'>('home');
-  const [genStudioVideoUrl, setGenStudioVideoUrl] = useState<string | null>(null);
+  // View routing: 'home' | 'slicer' | 'video'
+  const [currentView, setCurrentView] = useState<'home' | 'slicer' | 'video'>('home');
 
   // Studio access check (Firebase auth popup gate disabled for open studio testing)
   const requireAuth = useCallback(
-    (_targetView: 'slicer' | 'video' | 'gen-studio', _intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
+    (_targetView: 'slicer' | 'video', _intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
       if (userProfile?.status === 'suspended') {
         addToast(
           'Account Suspended',
@@ -657,7 +653,7 @@ export default function App() {
         onGoHome={() => setCurrentView('home')}
         currentView={currentView}
         onNavigate={(v) => {
-          if (v === 'slicer' || v === 'video' || v === 'gen-studio') {
+          if (v === 'slicer' || v === 'video') {
             if (requireAuth(v)) setCurrentView(v);
           } else {
             setCurrentView(v);
@@ -720,28 +716,6 @@ export default function App() {
             />
           )}
 
-          {currentView === 'gen-studio' && (
-            <GenerativeAiStudio
-              onBackToDashboard={() => setCurrentView('home')}
-              onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video' || v === 'gen-studio') {
-                  if (requireAuth(v)) setCurrentView(v);
-                } else {
-                  setCurrentView(v);
-                }
-              }}
-              onToast={addToast}
-              onImageForSlicer={(file) => {
-                loadImageFromFile(file);
-                setCurrentView('slicer');
-              }}
-              onVideoForMotionStudio={(url) => {
-                setGenStudioVideoUrl(url);
-                setCurrentView('video');
-              }}
-            />
-          )}
-
           {currentView === 'video' && (
             <MotionVideoStudio
               onBackToDashboard={() => setCurrentView('home')}
@@ -753,7 +727,7 @@ export default function App() {
                 }
               }}
               existingPanels={workspaceBridgeRef.current?.getPanels?.() || []}
-              initialVideoUrl={genStudioVideoUrl}
+              initialVideoUrl={null}
               onToast={addToast}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
               onExportSuccess={handleExportSuccess}

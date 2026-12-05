@@ -11,6 +11,13 @@ import {
   CaptionSize,
 } from './types';
 import { PanelSlice } from '../types';
+import {
+  applyColorGradePass,
+  drawParallaxLayer,
+  drawProceduralVisualEffect,
+  drawViralHookOverlay,
+} from './rendyEffects';
+import { computeBeatPulseFactor } from './beatSync';
 
 export const VIDEO_PRESETS: Record<
   VideoPresetName,
@@ -102,11 +109,25 @@ export function getVideoDimensions(
 }
 
 /**
+ * Resolves the duration in seconds for slide `slideIndex`, honoring beat-synced overrides when present.
+ */
+export function getSlideDurationSec(settings: VideoSettings, slideIndex: number): number {
+  if (settings.beatSyncEnabled && settings.slideDurationsSec && settings.slideDurationsSec[slideIndex] > 0) {
+    return settings.slideDurationsSec[slideIndex];
+  }
+  return settings.durationPerSlide;
+}
+
+/**
  * Calculates total duration in seconds.
  */
 export function calculateTotalDuration(settings: VideoSettings): number {
-  const activeCount = settings.slides.filter((s) => s.included).length;
-  return activeCount * settings.durationPerSlide;
+  const activeSlides = settings.slides.filter((s) => s.included);
+  let total = 0;
+  for (let i = 0; i < activeSlides.length; i++) {
+    total += getSlideDurationSec(settings, i);
+  }
+  return Number(total.toFixed(3));
 }
 
 /**
@@ -144,6 +165,10 @@ export function resolveSlideMotion(
 ): SlideMotion {
   if (motion !== 'random') return motion;
   const choices: SlideMotion[] = [
+    'push_in',
+    'parallax_left',
+    'slide_right',
+    'parallax_right',
     'zoom_in',
     'zoom_out',
     'pan_left',
@@ -231,8 +256,24 @@ export function drawSlideLayer(
   progress: number, // 0 to 1
   fitMode: 'cover' | 'contain',
   easing: 'linear' | 'ease-in-out',
-  opacity = 1
+  opacity = 1,
+  beatPulseBoost = 0
 ): void {
+  if (motion === 'parallax_left' || motion === 'parallax_right') {
+    drawParallaxLayer(
+      ctx,
+      source,
+      width,
+      height,
+      motion === 'parallax_left' ? 'left' : 'right',
+      progress,
+      fitMode,
+      easing,
+      opacity
+    );
+    return;
+  }
+
   ctx.save();
   ctx.globalAlpha = opacity;
 
@@ -256,12 +297,24 @@ export function drawSlideLayer(
     ctx.restore();
   }
 
-  // 2. Compute motion transform (Zoom & Pan)
+  // 2. Compute motion transform (Zoom, Pan, Push In, Slide)
   let scaleMultiplier = 1.0;
   let offsetX = 0;
   let offsetY = 0;
 
   switch (motion) {
+    case 'push_in':
+      // Smooth accelerated architectural dolly push-in
+      scaleMultiplier = 1.0 + Math.pow(easedProgress, 0.85) * 0.2;
+      break;
+    case 'slide_left':
+      scaleMultiplier = 1.14;
+      offsetX = (0.5 - easedProgress) * (width * 0.12);
+      break;
+    case 'slide_right':
+      scaleMultiplier = 1.14;
+      offsetX = (easedProgress - 0.5) * (width * 0.12);
+      break;
     case 'zoom_in':
       scaleMultiplier = 1.0 + easedProgress * 0.15;
       break;
@@ -288,6 +341,10 @@ export function drawSlideLayer(
     default:
       scaleMultiplier = 1.0;
       break;
+  }
+
+  if (beatPulseBoost > 0) {
+    scaleMultiplier += beatPulseBoost * 0.035;
   }
 
   // 3. Compute base fitting scale
@@ -398,16 +455,41 @@ export function renderExactFrame(
 
   if (activeSlides.length === 0 || bitmaps.length === 0) return;
 
-  const durationPerSlide = settings.durationPerSlide;
-  const totalDuration = activeSlides.length * durationPerSlide;
-  const clampedTime = Math.max(0, Math.min(totalDuration - 0.0001, timeSec));
+  // Locate active slide via cumulative durations (supports uniform or beat-synced per-slide cuts)
+  let totalDuration = 0;
+  const slideDurations: number[] = [];
+  for (let i = 0; i < activeSlides.length; i++) {
+    const d = Math.max(0.4, getSlideDurationSec(settings, i));
+    slideDurations.push(d);
+    totalDuration += d;
+  }
 
-  const currentSlideIdx = Math.min(
-    activeSlides.length - 1,
-    Math.floor(clampedTime / durationPerSlide)
-  );
-  const timeInSlide = clampedTime - currentSlideIdx * durationPerSlide;
-  const slideProgress = timeInSlide / durationPerSlide;
+  const clampedTime = Math.max(0, Math.min(totalDuration - 0.0001, timeSec));
+  let currentSlideIdx = activeSlides.length - 1;
+  let slideStartSec = 0;
+  let accum = 0;
+  for (let i = 0; i < activeSlides.length; i++) {
+    const d = slideDurations[i];
+    if (clampedTime < accum + d || i === activeSlides.length - 1) {
+      currentSlideIdx = i;
+      slideStartSec = accum;
+      break;
+    }
+    accum += d;
+  }
+
+  const currentDuration = slideDurations[currentSlideIdx];
+  const timeInSlide = clampedTime - slideStartSec;
+  const slideProgress = timeInSlide / currentDuration;
+
+  const beatPulseBoost =
+    settings.beatSyncEnabled && (settings.beatPulseIntensity ?? 0) > 0
+      ? computeBeatPulseFactor(
+          clampedTime,
+          settings.audio?.beatTimesSec,
+          settings.audio?.duration
+        ) * (settings.beatPulseIntensity ?? 0)
+      : 0;
 
   const currentSlide = activeSlides[currentSlideIdx];
   const currentBitmap = bitmaps[currentSlideIdx];
@@ -416,11 +498,11 @@ export function renderExactFrame(
     currentSlideIdx
   );
 
-  const transDuration = Math.min(settings.transitionDuration, durationPerSlide * 0.4);
+  const transDuration = Math.min(settings.transitionDuration, currentDuration * 0.4);
   const isTransitioning =
     settings.transition !== 'none' &&
     transDuration > 0 &&
-    timeInSlide >= durationPerSlide - transDuration &&
+    timeInSlide >= currentDuration - transDuration &&
     currentSlideIdx < activeSlides.length - 1;
 
   if (!isTransitioning) {
@@ -435,11 +517,9 @@ export function renderExactFrame(
         slideProgress,
         settings.fitMode,
         settings.easing,
-        1
+        1,
+        beatPulseBoost
       );
-    }
-    if (currentSlide.caption) {
-      drawSlideCaption(ctx, currentSlide.caption, width, height);
     }
   } else {
     // Transition between current slide and next slide
@@ -451,146 +531,79 @@ export function renderExactFrame(
       nextSlideIdx
     );
 
-    const transProgress = (timeInSlide - (durationPerSlide - transDuration)) / transDuration;
+    const transProgress = (timeInSlide - (currentDuration - transDuration)) / transDuration;
     const easedTrans = applyEasing(transProgress, settings.easing);
 
     switch (settings.transition) {
       case 'fade': {
-        // Draw current slide full
-        drawSlideLayer(
-          ctx,
-          currentBitmap,
-          width,
-          height,
-          currentMotion,
-          slideProgress,
-          settings.fitMode,
-          settings.easing,
-          1
-        );
-        // Draw next slide with alpha
-        drawSlideLayer(
-          ctx,
-          nextBitmap,
-          width,
-          height,
-          nextMotion,
-          0,
-          settings.fitMode,
-          settings.easing,
-          easedTrans
-        );
+        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
+        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, easedTrans, beatPulseBoost);
         break;
       }
       case 'slide': {
-        // Slide push left
         ctx.save();
         ctx.translate(-easedTrans * width, 0);
-        drawSlideLayer(
-          ctx,
-          currentBitmap,
-          width,
-          height,
-          currentMotion,
-          slideProgress,
-          settings.fitMode,
-          settings.easing,
-          1
-        );
+        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
         ctx.restore();
 
         ctx.save();
         ctx.translate((1 - easedTrans) * width, 0);
-        drawSlideLayer(
-          ctx,
-          nextBitmap,
-          width,
-          height,
-          nextMotion,
-          0,
-          settings.fitMode,
-          settings.easing,
-          1
-        );
+        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, 1, beatPulseBoost);
         ctx.restore();
         break;
       }
       case 'zoom': {
-        // Current zoom scales slightly down with fade
-        drawSlideLayer(
-          ctx,
-          currentBitmap,
-          width,
-          height,
-          currentMotion,
-          slideProgress,
-          settings.fitMode,
-          settings.easing,
-          1 - easedTrans
-        );
-        drawSlideLayer(
-          ctx,
-          nextBitmap,
-          width,
-          height,
-          nextMotion,
-          0,
-          settings.fitMode,
-          settings.easing,
-          easedTrans
-        );
+        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1 - easedTrans, beatPulseBoost);
+        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, easedTrans, beatPulseBoost);
         break;
       }
       case 'wipe': {
-        // Linear horizontal wipe
-        drawSlideLayer(
-          ctx,
-          currentBitmap,
-          width,
-          height,
-          currentMotion,
-          slideProgress,
-          settings.fitMode,
-          settings.easing,
-          1
-        );
-
+        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, width * easedTrans, height);
         ctx.clip();
-        drawSlideLayer(
-          ctx,
-          nextBitmap,
-          width,
-          height,
-          nextMotion,
-          0,
-          settings.fitMode,
-          settings.easing,
-          1
-        );
+        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, 1, beatPulseBoost);
         ctx.restore();
         break;
       }
       default:
-        drawSlideLayer(
-          ctx,
-          currentBitmap,
-          width,
-          height,
-          currentMotion,
-          slideProgress,
-          settings.fitMode,
-          settings.easing,
-          1
-        );
+        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
     }
+  }
 
-    // Blend caption
+  // Atmosphere color grade & procedural animated visual FX pass
+  applyColorGradePass(ctx, settings.colorGrade, width, height);
+  const activeEffect =
+    currentSlide.visualEffect && currentSlide.visualEffect !== 'none'
+      ? currentSlide.visualEffect
+      : settings.visualEffect;
+  drawProceduralVisualEffect(ctx, activeEffect, clampedTime, width, height);
+
+  // Viral opening text hook
+  if (settings.viralHook?.text) {
+    drawViralHookOverlay(
+      ctx,
+      settings.viralHook.text,
+      settings.viralHook.animation,
+      clampedTime,
+      width,
+      height,
+      settings.viralHook.position || 'top'
+    );
+  }
+
+  // Slide burned-in captions
+  if (!isTransitioning) {
+    if (currentSlide.caption) {
+      drawSlideCaption(ctx, currentSlide.caption, width, height);
+    }
+  } else {
+    const nextSlide = activeSlides[currentSlideIdx + 1];
+    const transProgress = (timeInSlide - (currentDuration - transDuration)) / transDuration;
     if (transProgress < 0.5 && currentSlide.caption) {
       drawSlideCaption(ctx, currentSlide.caption, width, height);
-    } else if (transProgress >= 0.5 && nextSlide.caption) {
+    } else if (transProgress >= 0.5 && nextSlide?.caption) {
       drawSlideCaption(ctx, nextSlide.caption, width, height);
     }
   }
@@ -640,9 +653,8 @@ export async function renderVideoExport(
 
   const { width, height } = getVideoDimensions(settings.aspectRatio, settings.resolution);
   const fps = settings.fps;
-  const durationPerSlide = settings.durationPerSlide;
-  const totalDuration = activeSlides.length * durationPerSlide;
-  const totalFrames = Math.round(totalDuration * fps);
+  const totalDuration = calculateTotalDuration({ ...settings, slides: activeSlides });
+  const totalFrames = Math.max(1, Math.round(totalDuration * fps));
 
   // 1. Prepare and downscale panel bitmaps
   onProgress?.({

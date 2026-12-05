@@ -11,7 +11,6 @@ import {
   PlusCircle,
   Download,
   FileArchive,
-  Sparkles,
   History,
   Bot,
   User as UserIcon,
@@ -39,8 +38,8 @@ interface AppHeaderProps {
   isExporting?: boolean;
   hasPanels: boolean;
   onGoHome?: () => void;
-  currentView?: 'home' | 'slicer' | 'video' | 'gen-studio';
-  onNavigate?: (view: 'home' | 'slicer' | 'video' | 'gen-studio') => void;
+  currentView?: 'home' | 'slicer' | 'video';
+  onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
@@ -136,18 +135,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               }`}
             >
               Motion Video
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('gen-studio')}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
-                currentView === 'gen-studio'
-                  ? 'bg-[#FF4B26] text-white shadow-sm font-semibold'
-                  : 'text-[#FF4B26] hover:bg-[#FF4B26]/10 font-medium'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              <span>AI Studio</span>
             </button>
           </nav>
         )}
@@ -425,21 +412,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           >
             <Film className="w-3.5 h-3.5" />
             <span>Motion Video Studio</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('gen-studio');
-              setIsMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              currentView === 'gen-studio'
-                ? 'bg-[#FF4B26] text-white shadow-sm'
-                : 'text-[#FF4B26] hover:bg-[#FF4B26]/10'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Studio (Higgsfield)</span>
           </button>
           {onOpenAdminPanel && (
             <button

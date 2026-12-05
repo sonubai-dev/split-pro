@@ -20,12 +20,20 @@ import {
   X,
   Volume2,
   RefreshCw,
+  Wand2,
+  Layers,
+  Flame,
+  Droplets,
 } from 'lucide-react';
 import {
   VideoSettings,
   VideoPresetName,
   SlideItemConfig,
   SlideMotion,
+  VisualEffectType,
+  ColorGradeType,
+  HookAnimationType,
+  ReelVariationPreset,
   CaptionPosition,
   CaptionSize,
   RenderProgress,
@@ -37,6 +45,8 @@ import {
   VideoEasing,
   VideoFitMode,
 } from '../video/types';
+import { analyzeAudioFileBeats, buildBeatAlignedSlideDurations } from '../video/beatSync';
+import { generateRendyVariations, VIRAL_HOOK_TEMPLATES } from '../video/rendyVariations';
 import {
   VIDEO_PRESETS,
   getVideoDimensions,
@@ -60,6 +70,7 @@ interface MediaSlide {
   width: number;
   height: number;
   motion: SlideMotion;
+  visualEffect?: VisualEffectType;
   captionText?: string;
   captionPos?: CaptionPosition;
   captionSize?: CaptionSize;
@@ -148,17 +159,13 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
   // Filter only included slides
   const activeSlides = slides.filter((s) => s.included);
-  const totalDuration = activeSlides.length * settings.durationPerSlide;
-  const { width: targetWidth, height: targetHeight } = getVideoDimensions(
-    settings.aspectRatio,
-    settings.resolution
-  );
 
   // Convert MediaSlide items to SlideItemConfig
   const slideConfigs: SlideItemConfig[] = activeSlides.map((s, idx) => ({
     id: s.id,
     panelIndex: idx,
     motion: s.motion,
+    visualEffect: s.visualEffect,
     caption: s.captionText
       ? {
           text: s.captionText,
@@ -169,6 +176,16 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
       : undefined,
     included: true,
   }));
+
+  const totalDuration = calculateTotalDuration({ ...settings, slides: slideConfigs });
+  const { width: targetWidth, height: targetHeight } = getVideoDimensions(
+    settings.aspectRatio,
+    settings.resolution
+  );
+
+  // Rendy 6-Reel Variations state
+  const [variations, setVariations] = useState<ReelVariationPreset[]>([]);
+  const [activeVariationId, setActiveVariationId] = useState<string | null>(null);
 
   // Handle uploading multiple images or video clips
   const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -333,8 +350,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     drawCurrentFrame(currentTimeSec);
   }, [currentTimeSec, drawCurrentFrame]);
 
-  // Audio track handler
-  const handleAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Audio track handler with Web Audio API beat detection
+  const handleAudioUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -350,7 +367,90 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         fadeOut: true,
       },
     }));
-    onToast('Soundtrack Added', file.name, 'success');
+
+    try {
+      const analysis = await analyzeAudioFileBeats(file);
+      const slideDurationsSec =
+        analysis.beatTimesSec.length >= 2 && activeSlides.length > 0
+          ? buildBeatAlignedSlideDurations(activeSlides.length, analysis.beatTimesSec, settings.durationPerSlide)
+          : undefined;
+
+      setSettings((prev) => ({
+        ...prev,
+        beatSyncEnabled: analysis.beatTimesSec.length >= 2,
+        beatPulseIntensity: analysis.beatTimesSec.length >= 2 ? 0.5 : 0,
+        slideDurationsSec,
+        audio: prev.audio
+          ? {
+              ...prev.audio,
+              duration: analysis.durationSec || undefined,
+              bpm: analysis.bpm,
+              beatTimesSec: analysis.beatTimesSec,
+            }
+          : prev.audio,
+      }));
+      onToast(
+        'Soundtrack & Beats Ready',
+        analysis.beatTimesSec.length >= 2
+          ? `${file.name} (${analysis.bpm} BPM, ${analysis.beatTimesSec.length} beats detected)`
+          : file.name,
+        'success'
+      );
+    } catch {
+      onToast('Soundtrack Added', file.name, 'success');
+    }
+  };
+
+  // Apply one of the 6 auto-generated Rendy-style reel variations
+  const applyReelVariation = (preset: ReelVariationPreset) => {
+    setActiveVariationId(preset.id);
+    setCurrentTimeSec(0);
+    setSlides((prev) =>
+      prev.map((s, idx) => ({
+        ...s,
+        motion: preset.slideMotions[idx % preset.slideMotions.length],
+        visualEffect: undefined,
+      }))
+    );
+    const beatTimes = settings.audio?.beatTimesSec || [];
+    const shouldBeatSync = preset.useBeatSync && beatTimes.length >= 2;
+    const slideDurationsSec = shouldBeatSync
+      ? buildBeatAlignedSlideDurations(activeSlides.length, beatTimes, preset.durationPerSlide)
+      : undefined;
+
+    setSettings((prev) => ({
+      ...prev,
+      durationPerSlide: preset.durationPerSlide,
+      transition: preset.transition,
+      easing: preset.easing,
+      colorGrade: preset.colorGrade,
+      visualEffect: preset.visualEffect,
+      beatSyncEnabled: shouldBeatSync,
+      beatPulseIntensity: preset.beatPulseIntensity,
+      slideDurationsSec,
+      viralHook: preset.viralHookText
+        ? {
+            text: preset.viralHookText,
+            animation: preset.hookAnimation || 'pop',
+            position: 'top',
+          }
+        : undefined,
+    }));
+  };
+
+  const handleAutoGenerateVariations = () => {
+    if (activeSlides.length === 0) {
+      onToast('Add Media First', 'Upload photos or import sliced panels to build 6 reel variations.', 'warning');
+      return;
+    }
+    const generated = generateRendyVariations(
+      activeSlides.length,
+      settings.audio?.beatTimesSec || [],
+      settings.audio?.bpm
+    );
+    setVariations(generated);
+    applyReelVariation(generated[0]);
+    onToast('6 Reel Variations Ready', 'Click any variation card below the player to preview instantly.', 'success');
   };
 
   // Perform full video export
@@ -477,6 +577,16 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
           <button
             type="button"
+            onClick={handleAutoGenerateVariations}
+            disabled={isRendering || activeSlides.length === 0}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg text-sky-700 dark:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>Auto-Build 6 Reels</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
@@ -594,6 +704,56 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 {activeSlides.length} Slide{activeSlides.length !== 1 ? 's' : ''} · {settings.fps} FPS
               </div>
             </div>
+          </div>
+
+          {/* 6 Auto-Generated Reel Variations Strip (Rendy-style Batch Builder) */}
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold uppercase font-mono tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
+                <span>Rendy-Style Reel Variations (1 Batch → 6 Reels)</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleAutoGenerateVariations}
+                disabled={activeSlides.length === 0}
+                className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer disabled:opacity-40"
+              >
+                {variations.length > 0 ? 'Regenerate 6' : 'Generate 6 Reels'}
+              </button>
+            </div>
+            {variations.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {variations.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => applyReelVariation(v)}
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      activeVariationId === v.id
+                        ? 'border-[#0284C7] bg-sky-50/70 dark:bg-sky-950/30 shadow-2xs'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <span className="text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                        {v.name}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[9px] font-mono text-slate-600 dark:text-slate-300 shrink-0">
+                        {v.badge}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-snug">
+                      {v.description}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Upload or import photos, then click <strong>Generate 6 Reels</strong> for instant camera-controlled &amp; FX variations (100% local, zero API keys).
+              </p>
+            )}
           </div>
         </div>
 
@@ -720,8 +880,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               </div>
             </div>
 
-            {/* Soundtrack Upload */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80">
+            {/* Soundtrack Upload + Beat Sync */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Music className="w-3.5 h-3.5 text-[#E05D26]" />
@@ -730,7 +890,14 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 {settings.audio ? (
                   <button
                     type="button"
-                    onClick={() => setSettings((prev) => ({ ...prev, audio: undefined }))}
+                    onClick={() =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        audio: undefined,
+                        beatSyncEnabled: false,
+                        slideDurationsSec: undefined,
+                      }))
+                    }
                     className="text-red-500 hover:text-red-600 text-[10px] cursor-pointer"
                   >
                     Remove
@@ -746,10 +913,173 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 )}
               </div>
               {settings.audio && (
-                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate mt-1">
-                  ♪ {settings.audio.name} (Loop & Fade out enabled)
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                    ♪ {settings.audio.name} {settings.audio.bpm ? `· ${settings.audio.bpm} BPM` : ''}
+                  </div>
+                  {(settings.audio.beatTimesSec?.length ?? 0) >= 2 && (
+                    <label className="flex items-center justify-between text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
+                      <span>Snap cuts &amp; pulse to music beats ({settings.audio.beatTimesSec?.length} beats)</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settings.beatSyncEnabled)}
+                        onChange={(e) => {
+                          const enabled = e.target.checked;
+                          const beats = settings.audio?.beatTimesSec || [];
+                          setSettings((prev) => ({
+                            ...prev,
+                            beatSyncEnabled: enabled,
+                            beatPulseIntensity: enabled ? 0.5 : 0,
+                            slideDurationsSec: enabled
+                              ? buildBeatAlignedSlideDurations(activeSlides.length, beats, prev.durationPerSlide)
+                              : undefined,
+                          }));
+                        }}
+                        className="accent-[#E05D26] cursor-pointer"
+                      />
+                    </label>
+                  )}
                 </div>
               )}
+            </div>
+
+            {/* Rendy Look, Procedural Visual FX & Viral Hook */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+              <div className="space-y-1">
+                <label className="text-slate-600 dark:text-slate-400 font-medium">Atmosphere Look:</label>
+                <div className="grid grid-cols-5 gap-1 text-[10px]">
+                  {(
+                    [
+                      { id: 'none', label: 'Natural' },
+                      { id: 'crisp_luxury', label: 'Crisp' },
+                      { id: 'golden_hour', label: 'Golden' },
+                      { id: 'twilight', label: 'Twilight' },
+                      { id: 'noir_cinema', label: 'Noir' },
+                    ] as { id: ColorGradeType; label: string }[]
+                  ).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setSettings((prev) => ({ ...prev, colorGrade: g.id }))}
+                      className={`py-1 px-1 rounded-md font-medium cursor-pointer ${
+                        (settings.colorGrade || 'none') === g.id
+                          ? 'bg-[#0284C7] text-white font-bold'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-slate-600 dark:text-slate-400 font-medium flex items-center gap-1">
+                  <Droplets className="w-3 h-3 text-sky-500" />
+                  <Flame className="w-3 h-3 text-amber-500" />
+                  <span>Animated Visual FX (Client-Side):</span>
+                </label>
+                <div className="grid grid-cols-5 gap-1 text-[10px]">
+                  {(
+                    [
+                      { id: 'none', label: 'None' },
+                      { id: 'water_shimmer', label: 'Water' },
+                      { id: 'fire_embers', label: 'Fire' },
+                      { id: 'sunbeam_sweep', label: 'Sunbeam' },
+                      { id: 'film_grain', label: 'Grain' },
+                    ] as { id: VisualEffectType; label: string }[]
+                  ).map((fx) => (
+                    <button
+                      key={fx.id}
+                      type="button"
+                      onClick={() => setSettings((prev) => ({ ...prev, visualEffect: fx.id }))}
+                      className={`py-1 px-1 rounded-md font-medium cursor-pointer ${
+                        (settings.visualEffect || 'none') === fx.id
+                          ? 'bg-[#E05D26] text-white font-bold'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      }`}
+                    >
+                      {fx.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Procedural Canvas FX (no API key). Generative Virtual Staging / AI Actors require an external video model API.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-slate-600 dark:text-slate-400 font-medium">Viral Text Hook (Opening):</label>
+                  {settings.viralHook?.text && (
+                    <button
+                      type="button"
+                      onClick={() => setSettings((prev) => ({ ...prev, viralHook: undefined }))}
+                      className="text-[10px] text-red-500 hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="e.g. Wait until you see the inside..."
+                  value={settings.viralHook?.text || ''}
+                  onChange={(e) => {
+                    const text = e.target.value;
+                    setSettings((prev) => ({
+                      ...prev,
+                      viralHook: text
+                        ? {
+                            text,
+                            animation: prev.viralHook?.animation || 'pop',
+                            position: 'top',
+                          }
+                        : undefined,
+                    }));
+                  }}
+                  className="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-[11px]"
+                />
+                <div className="flex flex-wrap gap-1">
+                  {VIRAL_HOOK_TEMPLATES.slice(0, 3).map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      onClick={() =>
+                        setSettings((prev) => ({
+                          ...prev,
+                          viralHook: {
+                            text: tpl,
+                            animation: prev.viralHook?.animation || 'pop',
+                            position: 'top',
+                          },
+                        }))
+                      }
+                      className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      {tpl}
+                    </button>
+                  ))}
+                  {settings.viralHook?.text && (
+                    <select
+                      value={settings.viralHook.animation}
+                      onChange={(e) => {
+                        const anim = e.target.value as HookAnimationType;
+                        setSettings((prev) =>
+                          prev.viralHook
+                            ? { ...prev, viralHook: { ...prev.viralHook, animation: anim } }
+                            : prev
+                        );
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      <option value="pop">Pop In</option>
+                      <option value="slide_up">Slide Up</option>
+                      <option value="glass_pill">Glass Pill</option>
+                    </select>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -832,9 +1162,37 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   </div>
                 </div>
 
-                {/* Ken Burns Motion Selector */}
-                <div className="space-y-1">
-                  <label className="text-slate-600 dark:text-slate-400 font-medium">Ken Burns Motion Effect:</label>
+                {/* Camera Control (Rendy & Ken Burns Motions) */}
+                <div className="space-y-1.5">
+                  <label className="text-slate-600 dark:text-slate-400 font-medium">Camera Control:</label>
+                  <div className="grid grid-cols-5 gap-1 text-[10px]">
+                    {(
+                      [
+                        { id: 'push_in', label: 'Push In' },
+                        { id: 'slide_left', label: 'Slide L' },
+                        { id: 'slide_right', label: 'Slide R' },
+                        { id: 'parallax_left', label: 'Parallax L' },
+                        { id: 'parallax_right', label: 'Parallax R' },
+                      ] as { id: SlideMotion; label: string }[]
+                    ).map((cam) => (
+                      <button
+                        key={cam.id}
+                        type="button"
+                        onClick={() =>
+                          setSlides((prev) =>
+                            prev.map((s, i) => (i === selectedSlideIndex ? { ...s, motion: cam.id } : s))
+                          )
+                        }
+                        className={`py-1 px-1 rounded-md font-medium cursor-pointer ${
+                          currentSlide.motion === cam.id
+                            ? 'bg-[#0284C7] text-white font-bold'
+                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {cam.label}
+                      </button>
+                    ))}
+                  </div>
                   <select
                     value={currentSlide.motion}
                     onChange={(e) => {
@@ -845,13 +1203,18 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     }}
                     className="w-full p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white cursor-pointer"
                   >
+                    <option value="push_in">Push In (Smooth dolly forward)</option>
+                    <option value="slide_left">Slide Left (Lateral glide)</option>
+                    <option value="slide_right">Slide Right (Lateral glide)</option>
+                    <option value="parallax_left">Parallax Left (2.5D depth sweep)</option>
+                    <option value="parallax_right">Parallax Right (2.5D depth sweep)</option>
                     <option value="zoom_in">Zoom In (Focus inward)</option>
                     <option value="zoom_out">Zoom Out (Reveal outward)</option>
                     <option value="pan_left">Pan Left (Cinematic drift)</option>
                     <option value="pan_right">Pan Right (Cinematic sweep)</option>
                     <option value="pan_up">Pan Up</option>
                     <option value="pan_down">Pan Down</option>
-                    <option value="random">Random Ken Burns</option>
+                    <option value="random">Random Camera</option>
                     <option value="none">None (Static slide)</option>
                   </select>
                 </div>
