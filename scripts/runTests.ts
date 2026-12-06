@@ -840,6 +840,37 @@ async function main() {
     details: exportQueueDetails,
   });
 
+  // Test 37: Guided 3-Step Flow Readiness Progress
+  let guidancePassed = false;
+  let guidanceDetails = 'Failed';
+  try {
+    const { computeStudioStepReadiness } = await import('../src/video/studioGuidance');
+    const s0 = computeStudioStepReadiness({ slideCount: 0, hasLookOrPreset: false, hasAudio: false, hasExported: false });
+    const s1 = computeStudioStepReadiness({ slideCount: 3, hasLookOrPreset: false, hasAudio: false, hasExported: false });
+    const s2 = computeStudioStepReadiness({ slideCount: 3, hasLookOrPreset: true, hasAudio: false, hasExported: false });
+    const s3 = computeStudioStepReadiness({ slideCount: 3, hasLookOrPreset: true, hasAudio: true, hasExported: true });
+    guidancePassed =
+      s0.steps.length === 3 &&
+      s0.completionPercent === 0 &&
+      s1.completionPercent === 33 &&
+      s1.steps[0].completed === true &&
+      s2.completionPercent === 67 &&
+      s2.steps[1].completed === true &&
+      s3.completionPercent === 100 &&
+      s3.steps.every((st) => st.completed);
+    guidanceDetails = `p0=${s0.completionPercent}%, p1=${s1.completionPercent}%, p2=${s2.completionPercent}%, p3=${s3.completionPercent}%`;
+  } catch (e: any) {
+    guidanceDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Guided 3-Step Motion Studio Readiness Tracker',
+    category: 'State',
+    passed: guidancePassed,
+    durationMs: 1,
+    details: guidanceDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

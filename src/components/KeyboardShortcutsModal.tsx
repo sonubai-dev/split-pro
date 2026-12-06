@@ -15,7 +15,11 @@ const SHORTCUTS = [
   { keys: ['-'], desc: 'Zoom out canvas' },
   { keys: ['0'], desc: 'Fit image to screen' },
   { keys: ['Delete'], desc: 'Delete selected custom split line' },
-  { keys: ['Space + Drag'], desc: 'Pan viewport' },
+  { keys: ['Space + Drag'], desc: 'Pan Slicer viewport' },
+  { keys: ['Space'], desc: 'Play / Pause Motion Studio reel' },
+  { keys: ['←', '→'], desc: 'Previous / Next slide & jump playhead' },
+  { keys: ['C'], desc: 'Hold to Compare Raw frame (Motion Studio)' },
+  { keys: ['Ctrl', 'Shift', 'Z'], desc: 'Redo Motion / Slicer edit' },
 ];
 
 export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
@@ -71,7 +75,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         </button>
 
         <div className="pt-1 text-center text-[11px] text-gray-400 dark:text-gray-500">
-          Split Pro • Created by <span className="font-semibold text-gray-600 dark:text-gray-300">SOLITA SOLUTIONS</span>
+          VistaroAI • Created by <span className="font-semibold text-gray-600 dark:text-gray-300">SOLITA SOLUTIONS</span>
         </div>
       </div>
     </div>

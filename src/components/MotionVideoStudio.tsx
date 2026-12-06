@@ -87,6 +87,7 @@ import {
   computeEtaSeconds,
   upsertExportQueueItem,
 } from '../video/exportQueue';
+import { computeStudioStepReadiness } from '../video/studioGuidance';
 import {
   VIDEO_PRESETS,
   getVideoDimensions,
@@ -258,6 +259,18 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [activeMobileTab, setActiveMobileTab] = useState<StudioInspectorTabId>('motion');
   const [exportQueue, setExportQueue] = useState<ExportQueueItem[]>([]);
   const [isQueueMinimized, setIsQueueMinimized] = useState<boolean>(false);
+
+  const studioReadiness = computeStudioStepReadiness({
+    slideCount: activeSlides.length,
+    hasLookOrPreset: Boolean(
+      activeVariationId ||
+        (settings.colorGrade && settings.colorGrade !== 'none') ||
+        (settings.visualEffect && settings.visualEffect !== 'none') ||
+        settings.viralHook?.text
+    ),
+    hasAudio: Boolean(settings.audio),
+    hasExported: exportQueue.some((j) => j.status === 'done'),
+  });
 
   // Undo/Redo snapshot history & IndexedDB draft auto-save state
   const [historyStack, setHistoryStack] = useState<HistoryStack<MotionEditorSnapshot>>(() =>
@@ -1112,6 +1125,63 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           </div>
         </div>
       )}
+
+      {/* Guided 3-Step Workflow Strip */}
+      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+            {studioReadiness.steps.map((st, idx) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  setActiveMobileTab(st.tabTarget);
+                  if (st.id === 'media' && activeSlides.length === 0) {
+                    fileInputRef.current?.click();
+                  } else if (st.id === 'vibe' && activeSlides.length > 0 && variations.length === 0) {
+                    handleAutoGenerateVariations();
+                  } else if (st.id === 'audio_export' && !settings.audio) {
+                    audioInputRef.current?.click();
+                  }
+                }}
+                className="flex items-center gap-1.5 text-left cursor-pointer group"
+                title={st.hint}
+              >
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center font-mono text-[10px] font-bold transition-colors ${
+                    st.completed
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {st.completed ? <Check className="w-3 h-3" /> : st.stepNumber}
+                </span>
+                <span
+                  className={`font-semibold group-hover:text-[#0284C7] transition-colors ${
+                    st.completed ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  {st.title}
+                </span>
+                {idx < studioReadiness.steps.length - 1 && (
+                  <ChevronRight className="w-3 h-3 text-slate-300 dark:text-slate-700 hidden sm:inline" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="hidden md:inline">
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Space</kbd> Play ·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">←/→</kbd> Slide ·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">C</kbd> Raw
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
+              {studioReadiness.completionPercent}% Ready
+            </span>
+          </div>
+        </div>
+      </div>
 
       {/* Main Studio Viewport */}
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
