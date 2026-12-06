@@ -447,6 +447,36 @@ async function main() {
     details: variationsDetails,
   });
 
+  // Test 28: URL-Synced Hash Routing & Deep-Linking
+  let routerPassed = false;
+  let routerDetails = 'Failed';
+  try {
+    const { parseViewFromHash, viewToHash, parsePresetFromHash } = await import('../src/lib/viewRouter');
+    routerPassed =
+      parseViewFromHash('') === 'home' &&
+      parseViewFromHash('#/') === 'home' &&
+      parseViewFromHash('#/slicer') === 'slicer' &&
+      parseViewFromHash('#/video') === 'video' &&
+      parseViewFromHash('#/slicer?preset=carousel') === 'slicer' &&
+      parseViewFromHash('#/unknown') === 'home' &&
+      viewToHash('home') === '#/' &&
+      viewToHash('slicer') === '#/slicer' &&
+      viewToHash('video') === '#/video' &&
+      parsePresetFromHash('#/slicer?preset=carousel') === 'carousel' &&
+      parsePresetFromHash('#/video') === null;
+    routerDetails = `slicer=${parseViewFromHash('#/slicer')}, video=${parseViewFromHash('#/video')}, preset=${parsePresetFromHash('#/slicer?preset=carousel')}`;
+  } catch (e: any) {
+    routerDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'URL-Synced Hash Router & Deep-Link Parser',
+    category: 'State',
+    passed: routerPassed,
+    durationMs: 1,
+    details: routerDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

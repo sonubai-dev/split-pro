@@ -50,6 +50,7 @@ import { ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
 import { createAndDownloadBatchZip } from './lib/exportUtils';
 import { incrementUserExportCount, saveExportMetadata } from './lib/firebase';
+import { AppView, parseViewFromHash, viewToHash } from './lib/viewRouter';
 import { generativeQueue } from './services/queueEngine';
 import {
   connectAgentBridge,
@@ -117,8 +118,10 @@ export default function App() {
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const { recentExports, addRecentExport, clearRecentExports } = useRecentExports();
   
-  // View routing: 'home' | 'slicer' | 'video'
-  const [currentView, setCurrentView] = useState<'home' | 'slicer' | 'video'>('home');
+  // View routing synced with URL hash: 'home' | 'slicer' | 'video'
+  const [currentView, setCurrentView] = useState<AppView>(() =>
+    typeof window !== 'undefined' ? parseViewFromHash(window.location.hash) : 'home'
+  );
 
   // Studio access check (Firebase auth popup gate disabled for open studio testing)
   const requireAuth = useCallback(
@@ -135,6 +138,42 @@ export default function App() {
     },
     [userProfile, addToast]
   );
+
+  const navigateToView = useCallback(
+    (target: AppView, intentData?: Omit<PendingStudioIntent, 'view'>) => {
+      if ((target === 'slicer' || target === 'video') && !requireAuth(target, intentData)) {
+        if (typeof window !== 'undefined' && parseViewFromHash(window.location.hash) !== currentView) {
+          window.location.hash = viewToHash(currentView);
+        }
+        return false;
+      }
+      setCurrentView(target);
+      if (typeof window !== 'undefined') {
+        const nextHash = viewToHash(target);
+        if (window.location.hash !== nextHash) {
+          window.location.hash = nextHash;
+        }
+      }
+      return true;
+    },
+    [requireAuth, currentView]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onHashChange = () => {
+      const next = parseViewFromHash(window.location.hash);
+      if (next === 'slicer' || next === 'video') {
+        if (!requireAuth(next)) {
+          window.location.hash = viewToHash(currentView);
+          return;
+        }
+      }
+      setCurrentView(next);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [requireAuth, currentView]);
   
   // Agent Access layer state
   const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
@@ -238,12 +277,12 @@ export default function App() {
         loadImageFromUrl(pendingIntent.sampleUrl, pendingIntent.sampleName || 'sample.jpg');
       }
 
-      setCurrentView(pendingIntent.view);
+      navigateToView(pendingIntent.view);
       setPendingIntent(null);
       setAuthGatePrompt(null);
       addToast('Welcome to Vistaro Studio', 'Your session is authenticated and workspace is ready.', 'success');
     }
-  }, [user, userProfile, pendingIntent, loadImagesFromFiles, loadImageFromFile, loadImageFromUrl, addToast]);
+  }, [user, userProfile, pendingIntent, loadImagesFromFiles, loadImageFromFile, loadImageFromUrl, addToast, navigateToView]);
 
   // Central export completion handler: updates local history, increments Firestore customer metrics, and logs export metadata
   const handleExportSuccess = useCallback(
@@ -650,15 +689,9 @@ export default function App() {
         onDownloadAllZip={handleBatchExportZip}
         isExporting={isExporting}
         hasPanels={false}
-        onGoHome={() => setCurrentView('home')}
+        onGoHome={() => navigateToView('home')}
         currentView={currentView}
-        onNavigate={(v) => {
-          if (v === 'slicer' || v === 'video') {
-            if (requireAuth(v)) setCurrentView(v);
-          } else {
-            setCurrentView(v);
-          }
-        }}
+        onNavigate={(v) => navigateToView(v)}
         user={user ? Object.assign(Object.create(Object.getPrototypeOf(user)), user, {
           role: userProfile?.role,
           status: userProfile?.status,
@@ -678,54 +711,33 @@ export default function App() {
         <Suspense fallback={<ViewLoadingFallback />}>
           {currentView === 'home' && (
             <LandingPage
-              onGetStarted={() => {
-                if (requireAuth('slicer')) setCurrentView('slicer');
-              }}
-              onOpenSlicer={() => {
-                if (requireAuth('slicer')) setCurrentView('slicer');
-              }}
-              onOpenVideoStudio={() => {
-                if (requireAuth('video')) setCurrentView('video');
-              }}
+              onGetStarted={() => navigateToView('slicer')}
+              onOpenSlicer={() => navigateToView('slicer')}
+              onOpenVideoStudio={() => navigateToView('video')}
               onImageSelected={(file) => {
-                if (requireAuth('slicer', { file })) {
+                if (navigateToView('slicer', { file })) {
                   loadImageFromFile(file);
-                  setCurrentView('slicer');
                 }
               }}
               onImagesSelected={(files) => {
-                if (requireAuth('slicer', { files })) {
+                if (navigateToView('slicer', { files })) {
                   loadImagesFromFiles(files);
-                  setCurrentView('slicer');
                 }
               }}
               onSampleSelected={(url, name) => {
-                if (requireAuth('slicer', { sampleUrl: url, sampleName: name })) {
+                if (navigateToView('slicer', { sampleUrl: url, sampleName: name })) {
                   loadImageFromUrl(url, name || 'sample_image.jpg');
-                  setCurrentView('slicer');
                 }
               }}
-              onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video') {
-                  if (requireAuth(v)) setCurrentView(v);
-                } else {
-                  setCurrentView(v);
-                }
-              }}
+              onNavigate={(v) => navigateToView(v)}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
             />
           )}
 
           {currentView === 'video' && (
             <MotionVideoStudio
-              onBackToDashboard={() => setCurrentView('home')}
-              onNavigate={(v) => {
-                if (v === 'slicer' || v === 'video') {
-                  if (requireAuth(v)) setCurrentView(v);
-                } else {
-                  setCurrentView(v);
-                }
-              }}
+              onBackToDashboard={() => navigateToView('home')}
+              onNavigate={(v) => navigateToView(v)}
               existingPanels={workspaceBridgeRef.current?.getPanels?.() || []}
               initialVideoUrl={null}
               onToast={addToast}
@@ -761,7 +773,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCurrentView('home')}
+                    onClick={() => navigateToView('home')}
                     className="px-4 py-2.5 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                   >
                     Back to Home
