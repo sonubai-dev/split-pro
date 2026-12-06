@@ -541,6 +541,34 @@ async function main() {
     details: demoDetails,
   });
 
+  // Test 31: Social Safe-Zone Overlay Guides & Caption Overlap Detection
+  let safeZonePassed = false;
+  let safeZoneDetails = 'Failed';
+  try {
+    const { getSafeZoneMargins, isCaptionInUnsafeZone } = await import('../src/video/safeZones');
+    const ig = getSafeZoneMargins('instagram_reels', '9:16');
+    const tkBottomUnsafe = isCaptionInUnsafeZone('bottom', 'tiktok', '9:16');
+    const tkTopUnsafe = isCaptionInUnsafeZone('top', 'tiktok', '9:16');
+    const noneUnsafe = isCaptionInUnsafeZone('bottom', 'none', '9:16');
+    safeZonePassed =
+      ig.bottomRatio >= 0.25 &&
+      ig.rightRatio >= 0.12 &&
+      tkBottomUnsafe === true &&
+      tkTopUnsafe === false &&
+      noneUnsafe === false;
+    safeZoneDetails = `igBottom=${ig.bottomRatio}, igRight=${ig.rightRatio}, tkBottomUnsafe=${tkBottomUnsafe}`;
+  } catch (e: any) {
+    safeZoneDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Social Safe-Zone Overlay Margins & Caption Overlap Detector',
+    category: 'Video',
+    passed: safeZonePassed,
+    durationMs: 1,
+    details: safeZoneDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

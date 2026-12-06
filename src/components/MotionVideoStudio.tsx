@@ -49,6 +49,11 @@ import { analyzeAudioFileBeats, buildBeatAlignedSlideDurations } from '../video/
 import { generateRendyVariations, VIRAL_HOOK_TEMPLATES } from '../video/rendyVariations';
 import { getDemoMotionStoryboardSpecs, svgDataUrlToBlob } from '../video/demoStoryboard';
 import {
+  SafeZonePlatform,
+  getSafeZoneMargins,
+  isCaptionInUnsafeZone,
+} from '../video/safeZones';
+import {
   VIDEO_PRESETS,
   getVideoDimensions,
   calculateTotalDuration,
@@ -205,6 +210,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   // Rendy 6-Reel Variations state
   const [variations, setVariations] = useState<ReelVariationPreset[]>([]);
   const [activeVariationId, setActiveVariationId] = useState<string | null>(null);
+  const [safeZonePlatform, setSafeZonePlatform] = useState<SafeZonePlatform>('none');
 
   // Handle uploading multiple images or video clips
   const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -688,6 +694,30 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               </span>
             </div>
             <div className="flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
+              <div className="hidden sm:flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px]">
+                {(
+                  [
+                    { id: 'none', label: 'No Guide' },
+                    { id: 'instagram_reels', label: 'IG Reels' },
+                    { id: 'tiktok', label: 'TikTok' },
+                    { id: 'youtube_shorts', label: 'Shorts' },
+                  ] as { id: SafeZonePlatform; label: string }[]
+                ).map((sz) => (
+                  <button
+                    key={sz.id}
+                    type="button"
+                    onClick={() => setSafeZonePlatform(sz.id)}
+                    className={`px-1.5 py-0.5 rounded font-semibold cursor-pointer ${
+                      safeZonePlatform === sz.id
+                        ? 'bg-white dark:bg-slate-700 text-[#0284C7] shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                    title={`Toggle ${sz.label} Safe-Zone Overlay (Preview only)`}
+                  >
+                    {sz.label}
+                  </button>
+                ))}
+              </div>
               <span>
                 {currentTimeSec.toFixed(1)}s / {totalDuration.toFixed(1)}s
               </span>
@@ -702,6 +732,54 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               height={targetHeight}
               className="w-full h-full object-contain"
             />
+
+            {/* Preview-only Social Safe-Zone Overlay (never burned into exported video) */}
+            {safeZonePlatform !== 'none' && slides.length > 0 && (() => {
+              const sz = getSafeZoneMargins(safeZonePlatform, settings.aspectRatio);
+              return (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div
+                    className="relative h-full max-w-full border border-dashed border-sky-400/70"
+                    style={{
+                      aspectRatio:
+                        settings.aspectRatio === '9:16'
+                          ? '9 / 16'
+                          : settings.aspectRatio === '16:9'
+                          ? '16 / 9'
+                          : '1 / 1',
+                    }}
+                  >
+                    {/* Top UI occlusion */}
+                    <div
+                      className="absolute inset-x-0 top-0 bg-amber-500/15 border-b border-dashed border-amber-400/70 flex items-end justify-center pb-0.5"
+                      style={{ height: `${sz.topRatio * 100}%` }}
+                    >
+                      <span className="text-[9px] font-mono text-amber-200 bg-black/50 px-1 rounded">
+                        {sz.label} Header HUD
+                      </span>
+                    </div>
+                    {/* Right action icons occlusion */}
+                    <div
+                      className="absolute right-0 bg-rose-500/15 border-l border-dashed border-rose-400/70"
+                      style={{
+                        top: `${sz.topRatio * 100}%`,
+                        bottom: `${sz.bottomRatio * 100}%`,
+                        width: `${sz.rightRatio * 100}%`,
+                      }}
+                    />
+                    {/* Bottom caption/nav occlusion */}
+                    <div
+                      className="absolute inset-x-0 bottom-0 bg-rose-500/20 border-t border-dashed border-rose-400/80 flex items-start justify-center pt-1"
+                      style={{ height: `${sz.bottomRatio * 100}%` }}
+                    >
+                      <span className="text-[9px] font-mono text-rose-200 bg-black/60 px-1.5 rounded">
+                        Avoid text here ({sz.label} captions/UI)
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {slides.length === 0 && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-3 bg-slate-950/85">
@@ -1289,7 +1367,22 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
                 {/* Optional Burned Caption */}
                 <div className="space-y-1">
-                  <label className="text-slate-600 dark:text-slate-400 font-medium">Burned Caption Text:</label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-slate-600 dark:text-slate-400 font-medium">Burned Caption Text:</label>
+                    <select
+                      value={currentSlide.captionPos || 'bottom'}
+                      onChange={(e) => {
+                        const pos = e.target.value as CaptionPosition;
+                        setSlides((prev) =>
+                          prev.map((s, i) => (i === selectedSlideIndex ? { ...s, captionPos: pos } : s))
+                        );
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] text-slate-700 dark:text-slate-300 cursor-pointer"
+                    >
+                      <option value="bottom">Bottom</option>
+                      <option value="top">Top</option>
+                    </select>
+                  </div>
                   <input
                     type="text"
                     placeholder="Enter slide caption (burned into video)..."
@@ -1302,6 +1395,13 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     }}
                     className="w-full p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white"
                   />
+                  {currentSlide.captionText &&
+                    isCaptionInUnsafeZone(currentSlide.captionPos || 'bottom', safeZonePlatform, settings.aspectRatio) && (
+                      <div className="flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400 font-medium pt-0.5">
+                        <AlertTriangle className="w-3 h-3 shrink-0" />
+                        <span>Bottom caption overlaps {getSafeZoneMargins(safeZonePlatform, settings.aspectRatio).label} UI. Switch to Top or remove guide warning.</span>
+                      </div>
+                    )}
                 </div>
               </div>
             )}

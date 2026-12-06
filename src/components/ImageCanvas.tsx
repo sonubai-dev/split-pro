@@ -13,6 +13,7 @@ import {
   Layers,
   Sliders,
   Zap,
+  Shield,
 } from 'lucide-react';
 import { EditorSettings, LoadedImage, PanelSlice } from '../types';
 
@@ -44,6 +45,7 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
   const [startPan, setStartPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [showNumbers, setShowNumbers] = useState(true);
   const [showLines, setShowLines] = useState(true);
+  const [showSafeZone, setShowSafeZone] = useState(false);
 
   // Custom split dragging state
   const [draggingLine, setDraggingLine] = useState<{
@@ -509,6 +511,19 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
           >
             <GridIcon className="w-4 h-4" />
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSafeZone((v) => !v)}
+            className={`p-1.5 rounded transition-colors ${
+              showSafeZone
+                ? 'bg-amber-100 dark:bg-amber-600/30 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-500/50'
+                : 'hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-400 dark:text-gray-500'
+            }`}
+            title="Toggle Social Safe-Zone Guides on Panels"
+          >
+            <Shield className="w-4 h-4" />
+          </button>
         </div>
       </div>
 
@@ -613,6 +628,11 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                       <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px] font-mono shadow-md">
                         SELECTED
                       </div>
+                    )}
+
+                    {/* Social Safe-Zone inset margin guide */}
+                    {showSafeZone && (
+                      <div className="absolute inset-x-[6%] top-[10%] bottom-[16%] border border-dashed border-amber-400/80 pointer-events-none rounded-xs" />
                     )}
                   </div>
                 );
