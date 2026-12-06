@@ -687,6 +687,87 @@ async function main() {
     details: timelineDetails,
   });
 
+  // Test 34: Press-and-Hold Compare Original Canvas Mode
+  let comparePassed = false;
+  let compareDetails = 'Failed';
+  try {
+    const videoEngine = await import('../src/video/videoEngine');
+    const getCanvasPreviewModeLabel = (videoEngine as any).getCanvasPreviewModeLabel;
+    const renderExactFrame = videoEngine.renderExactFrame;
+
+    let fillTextCalls = 0;
+    const mockCtx: any = {
+      fillStyle: '#000',
+      strokeStyle: '#000',
+      font: '',
+      textAlign: 'center',
+      textBaseline: 'middle',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      shadowColor: '',
+      shadowBlur: 0,
+      lineWidth: 1,
+      save() {},
+      restore() {},
+      translate() {},
+      scale() {},
+      clip() {},
+      beginPath() {},
+      rect() {},
+      roundRect() {},
+      fill() {},
+      stroke() {},
+      fillRect() {},
+      drawImage() {},
+      measureText() { return { width: 120 }; },
+      fillText() { fillTextCalls++; },
+      createLinearGradient() { return { addColorStop() {} }; },
+      createRadialGradient() { return { addColorStop() {} }; },
+    };
+    const fakeBitmap: any = { width: 1080, height: 1920 };
+    const testSettings: any = {
+      aspectRatio: '9:16',
+      resolution: '1080p',
+      fps: 30,
+      durationPerSlide: 3,
+      motionDefault: 'push_in',
+      transition: 'none',
+      transitionDuration: 0,
+      easing: 'ease-in-out',
+      fitMode: 'cover',
+      colorGrade: 'golden_hour',
+      visualEffect: 'sunbeam_sweep',
+      viralHook: { text: 'Test Hook', animation: 'pop', position: 'top' },
+      slides: [{ id: 's1', panelIndex: 0, included: true, motion: 'push_in', caption: { text: 'Caption', position: 'bottom', size: 'medium', color: '#fff' } }],
+    };
+
+    fillTextCalls = 0;
+    (renderExactFrame as any)(mockCtx, [fakeBitmap], testSettings.slides, testSettings, 0.5, 1080, 1920, true);
+    const rawFillTextCalls = fillTextCalls;
+
+    fillTextCalls = 0;
+    (renderExactFrame as any)(mockCtx, [fakeBitmap], testSettings.slides, testSettings, 0.5, 1080, 1920, false);
+    const gradedFillTextCalls = fillTextCalls;
+
+    comparePassed =
+      typeof getCanvasPreviewModeLabel === 'function' &&
+      getCanvasPreviewModeLabel(true) === 'ORIGINAL (RAW)' &&
+      getCanvasPreviewModeLabel(false) === 'GRADED + FX' &&
+      rawFillTextCalls === 0 &&
+      gradedFillTextCalls >= 2;
+    compareDetails = `rawTextCalls=${rawFillTextCalls}, gradedTextCalls=${gradedFillTextCalls}`;
+  } catch (e: any) {
+    compareDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Compare Original Preview Mode & Post-Effects Bypass',
+    category: 'Video',
+    passed: comparePassed,
+    durationMs: 1,
+    details: compareDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

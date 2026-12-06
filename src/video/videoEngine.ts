@@ -438,7 +438,16 @@ export function drawSlideCaption(
 }
 
 /**
+ * Returns user-facing badge label for the canvas preview mode.
+ */
+export function getCanvasPreviewModeLabel(compareOriginal: boolean): 'ORIGINAL (RAW)' | 'GRADED + FX' {
+  return compareOriginal ? 'ORIGINAL (RAW)' : 'GRADED + FX';
+}
+
+/**
  * Renders an exact frame at arbitrary second timestamp `t`.
+ * Pass `skipPostEffects = true` during before/after comparison to bypass
+ * Atmosphere color grade, procedural FX, viral hooks, and captions.
  */
 export function renderExactFrame(
   ctx: CanvasRenderingContext2D,
@@ -447,7 +456,8 @@ export function renderExactFrame(
   settings: VideoSettings,
   timeSec: number,
   width: number,
-  height: number
+  height: number,
+  skipPostEffects = false
 ): void {
   // Clear canvas
   ctx.fillStyle = '#0A0A0B';
@@ -570,6 +580,10 @@ export function renderExactFrame(
       default:
         drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
     }
+  }
+
+  if (skipPostEffects) {
+    return;
   }
 
   // Atmosphere color grade & procedural animated visual FX pass

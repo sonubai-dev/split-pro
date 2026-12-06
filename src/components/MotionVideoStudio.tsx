@@ -28,6 +28,7 @@ import {
   Redo2,
   History,
   ChevronLeft,
+  Eye,
 } from 'lucide-react';
 import {
   VideoSettings,
@@ -85,6 +86,7 @@ import {
   renderExactFrame,
   renderVideoExport,
   checkWebCodecsSupport,
+  getCanvasPreviewModeLabel,
 } from '../video/videoEngine';
 import { PanelSlice, LoadedImage } from '../types';
 import { formatBytes } from '../lib/imageEngine';
@@ -242,6 +244,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [activeVariationId, setActiveVariationId] = useState<string | null>(null);
   const [safeZonePlatform, setSafeZonePlatform] = useState<SafeZonePlatform>('none');
   const [draggedSlideIndex, setDraggedSlideIndex] = useState<number | null>(null);
+  const [compareOriginal, setCompareOriginal] = useState<boolean>(false);
 
   // Undo/Redo snapshot history & IndexedDB draft auto-save state
   const [historyStack, setHistoryStack] = useState<HistoryStack<MotionEditorSnapshot>>(() =>
@@ -404,11 +407,23 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         e.preventDefault();
         setSlides((prev) => prev.filter((_, i) => i !== selectedSlideIndex));
         setSelectedSlideIndex((idx) => Math.max(0, idx - 1));
+      } else if (e.key.toLowerCase() === 'c' && !mod) {
+        setCompareOriginal(true);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'c') {
+        setCompareOriginal(false);
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [
     slides.length,
     selectedSlideIndex,
@@ -589,10 +604,11 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         settings,
         timeSec,
         canvas.width,
-        canvas.height
+        canvas.height,
+        compareOriginal
       );
     },
-    [slideBitmaps, slideConfigs, settings]
+    [slideBitmaps, slideConfigs, settings, compareOriginal]
   );
 
   // Playback timer loop
@@ -1012,6 +1028,12 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               className="w-full h-full object-contain"
             />
 
+            {slides.length > 0 && compareOriginal && (
+              <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 border border-white/20 text-[10px] font-mono font-bold text-amber-300 tracking-wider">
+                {getCanvasPreviewModeLabel(true)}
+              </div>
+            )}
+
             {/* Preview-only Social Safe-Zone Overlay (never burned into exported video) */}
             {safeZonePlatform !== 'none' && slides.length > 0 && (() => {
               const sz = getSafeZoneMargins(safeZonePlatform, settings.aspectRatio);
@@ -1136,6 +1158,25 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
+                {activeSlides.length > 0 && (
+                  <button
+                    type="button"
+                    onMouseDown={() => setCompareOriginal(true)}
+                    onMouseUp={() => setCompareOriginal(false)}
+                    onMouseLeave={() => setCompareOriginal(false)}
+                    onTouchStart={() => setCompareOriginal(true)}
+                    onTouchEnd={() => setCompareOriginal(false)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-sans font-semibold border transition-colors cursor-pointer flex items-center gap-1 select-none ${
+                      compareOriginal
+                        ? 'bg-amber-500 text-black border-amber-500'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                    title="Press and hold (or hold C) to compare original frame before grading and FX"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>{compareOriginal ? getCanvasPreviewModeLabel(true) : 'Hold: Compare Raw'}</span>
+                  </button>
+                )}
               </div>
 
               <div className="text-slate-500 dark:text-slate-400">
