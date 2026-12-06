@@ -795,6 +795,51 @@ async function main() {
     details: mobileTabsDetails,
   });
 
+  // Test 36: Non-Blocking Export Queue ETA & State Upsert
+  let exportQueuePassed = false;
+  let exportQueueDetails = 'Failed';
+  try {
+    const { computeEtaSeconds, upsertExportQueueItem } = await import('../src/video/exportQueue');
+    const etaHalf = computeEtaSeconds(50, 4000);
+    const etaZero = computeEtaSeconds(0, 1000);
+    const etaDone = computeEtaSeconds(100, 5000);
+    const q1 = upsertExportQueueItem([], {
+      id: 'job-1',
+      label: 'Reel #1',
+      status: 'rendering',
+      percentage: 10,
+      stage: 'Encoding',
+      startedAt: 1000,
+    });
+    const q2 = upsertExportQueueItem(q1, {
+      id: 'job-1',
+      label: 'Reel #1',
+      status: 'done',
+      percentage: 100,
+      stage: 'Ready',
+      startedAt: 1000,
+      sizeBytes: 120000,
+    });
+    exportQueuePassed =
+      etaHalf === 4 &&
+      etaZero === null &&
+      etaDone === 0 &&
+      q2.length === 1 &&
+      q2[0].status === 'done' &&
+      q2[0].sizeBytes === 120000;
+    exportQueueDetails = `eta50=${etaHalf}s, etaDone=${etaDone}s, queueLen=${q2.length}`;
+  } catch (e: any) {
+    exportQueueDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Non-Blocking Background Export Queue ETA & State Upsert',
+    category: 'Video',
+    passed: exportQueuePassed,
+    durationMs: 1,
+    details: exportQueueDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

@@ -29,6 +29,7 @@ import {
   History,
   ChevronLeft,
   Eye,
+  Minimize2,
 } from 'lucide-react';
 import {
   VideoSettings,
@@ -81,6 +82,11 @@ import {
   StudioInspectorTabId,
   getStudioInspectorTabs,
 } from '../video/studioTabs';
+import {
+  ExportQueueItem,
+  computeEtaSeconds,
+  upsertExportQueueItem,
+} from '../video/exportQueue';
 import {
   VIDEO_PRESETS,
   getVideoDimensions,
@@ -250,6 +256,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [draggedSlideIndex, setDraggedSlideIndex] = useState<number | null>(null);
   const [compareOriginal, setCompareOriginal] = useState<boolean>(false);
   const [activeMobileTab, setActiveMobileTab] = useState<StudioInspectorTabId>('motion');
+  const [exportQueue, setExportQueue] = useState<ExportQueueItem[]>([]);
+  const [isQueueMinimized, setIsQueueMinimized] = useState<boolean>(false);
 
   // Undo/Redo snapshot history & IndexedDB draft auto-save state
   const [historyStack, setHistoryStack] = useState<HistoryStack<MotionEditorSnapshot>>(() =>
@@ -756,9 +764,14 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     onToast('6 Reel Variations Ready', 'Click any variation card below the player to preview instantly.', 'success');
   };
 
-  // Perform full video export
-  const handleStartRender = async (): Promise<RenderResult> => {
-    if (activeSlides.length === 0) {
+  // Perform non-blocking video export with optional override label/settings for batch rendering
+  const runExportJob = async (
+    label: string,
+    overrideSettings?: VideoSettings,
+    overrideSlides?: MediaSlide[]
+  ): Promise<RenderResult> => {
+    const targetSlides = (overrideSlides || slides).filter((s) => s.included);
+    if (targetSlides.length === 0) {
       onToast('No Slides', 'Please upload or add at least one slide to render video.', 'warning');
       throw new Error('No slides included');
     }
@@ -768,18 +781,35 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     setRenderProgress(null);
     setRenderNotice(null);
 
+    const jobId = `exp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const startedAt = Date.now();
+    setExportQueue((q) =>
+      upsertExportQueueItem(q, {
+        id: jobId,
+        label,
+        status: 'rendering',
+        percentage: 0,
+        stage: 'Preparing frames...',
+        startedAt,
+        etaSec: null,
+      })
+    );
+
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
     try {
-      const { width, height } = getVideoDimensions(settings.aspectRatio, settings.resolution);
-      const isWebCodecs = await checkWebCodecsSupport(width, height, settings.fps);
+      const effectiveSettings = overrideSettings || settings;
+      const { width, height } = getVideoDimensions(
+        effectiveSettings.aspectRatio,
+        effectiveSettings.resolution
+      );
+      const isWebCodecs = await checkWebCodecsSupport(width, height, effectiveSettings.fps);
       if (!isWebCodecs) {
         setRenderNotice('MP4 not supported on this browser, exporting WebM');
       }
 
-      // Convert active slides to fake PanelSlice items for export engine
-      const panelItems: PanelSlice[] = activeSlides.map((s, idx) => ({
+      const panelItems: PanelSlice[] = targetSlides.map((s, idx) => ({
         id: s.id,
         index: idx + 1,
         originalIndex: idx + 1,
@@ -796,20 +826,64 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         blob: s.blob,
       }));
 
+      const builtConfigs: SlideItemConfig[] = targetSlides.map((s, idx) => ({
+        id: s.id,
+        panelIndex: idx,
+        motion: s.motion,
+        visualEffect: s.visualEffect,
+        caption: s.captionText
+          ? {
+              text: s.captionText,
+              position: s.captionPos || 'bottom',
+              size: s.captionSize || 'medium',
+              color: s.captionColor || '#ffffff',
+            }
+          : undefined,
+        included: true,
+      }));
+
       const finalSettings: VideoSettings = {
-        ...settings,
-        slides: slideConfigs,
+        ...effectiveSettings,
+        slides: builtConfigs,
       };
 
       const result = await renderVideoExport(
         panelItems,
         finalSettings,
-        (prog) => setRenderProgress(prog),
+        (prog) => {
+          setRenderProgress(prog);
+          const etaSec = computeEtaSeconds(prog.percentage, Date.now() - startedAt);
+          setExportQueue((q) =>
+            upsertExportQueueItem(q, {
+              id: jobId,
+              label,
+              status: 'rendering',
+              percentage: prog.percentage,
+              stage: prog.stage,
+              startedAt,
+              etaSec,
+            })
+          );
+        },
         controller.signal
       );
 
       setIsRendering(false);
       setRenderProgress(null);
+      setExportQueue((q) =>
+        upsertExportQueueItem(q, {
+          id: jobId,
+          label,
+          status: 'done',
+          percentage: 100,
+          stage: `${formatBytes(result.sizeBytes)} ready`,
+          startedAt,
+          etaSec: 0,
+          sizeBytes: result.sizeBytes,
+          filename: result.filename,
+          blob: result.blob,
+        })
+      );
 
       onToast(
         'Video Ready',
@@ -817,26 +891,83 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         'success'
       );
 
-      // Trigger user gesture download
       downloadBlob(result.blob, result.filename);
 
       onExportSuccess?.({
         filename: result.filename,
-        count: activeSlides.length,
+        count: targetSlides.length,
         mode: 'video',
-        resolution: `${settings.resolution} (${settings.aspectRatio})`,
+        resolution: `${effectiveSettings.resolution} (${effectiveSettings.aspectRatio})`,
       });
 
       return result;
     } catch (err: any) {
       setIsRendering(false);
       setRenderProgress(null);
-      if (err?.message !== 'Render cancelled by user.') {
+      const isCancelled = err?.message === 'Render cancelled by user.';
+      setExportQueue((q) =>
+        upsertExportQueueItem(q, {
+          id: jobId,
+          label,
+          status: isCancelled ? 'cancelled' : 'error',
+          percentage: 0,
+          stage: isCancelled ? 'Cancelled' : 'Export failed',
+          startedAt,
+          etaSec: null,
+          error: err?.message,
+        })
+      );
+      if (!isCancelled) {
         onToast('Video Render Failed', err?.message || 'Could not export video.', 'error');
       } else {
         onToast('Render Cancelled', 'Export was aborted.', 'info');
       }
       throw err;
+    }
+  };
+
+  const handleStartRender = async (): Promise<RenderResult> => {
+    const activePreset = variations.find((v) => v.id === activeVariationId);
+    return runExportJob(activePreset ? activePreset.name : `Reel (${settings.aspectRatio})`);
+  };
+
+  const handleExportAllVariations = async () => {
+    if (variations.length === 0 || activeSlides.length === 0 || isRendering) return;
+    setIsQueueMinimized(false);
+    for (const preset of variations) {
+      const beatTimes = settings.audio?.beatTimesSec || [];
+      const shouldBeatSync = preset.useBeatSync && beatTimes.length >= 2;
+      const slideDurationsSec = shouldBeatSync
+        ? buildBeatAlignedSlideDurations(activeSlides.length, beatTimes, preset.durationPerSlide)
+        : undefined;
+      const variantSlides: MediaSlide[] = slides.map((s, idx) => ({
+        ...s,
+        motion: preset.slideMotions[idx % preset.slideMotions.length],
+        visualEffect: undefined,
+      }));
+      const variantSettings: VideoSettings = {
+        ...settings,
+        durationPerSlide: preset.durationPerSlide,
+        transition: preset.transition,
+        easing: preset.easing,
+        colorGrade: preset.colorGrade,
+        visualEffect: preset.visualEffect,
+        beatSyncEnabled: shouldBeatSync,
+        beatPulseIntensity: preset.beatPulseIntensity,
+        slideDurationsSec,
+        viralHook: preset.viralHookText
+          ? {
+              text: preset.viralHookText,
+              animation: preset.hookAnimation || 'pop',
+              position: 'top',
+            }
+          : undefined,
+      };
+      try {
+        await runExportJob(preset.name, variantSettings, variantSlides);
+      } catch {
+        break;
+      }
     }
   };
 
@@ -1197,14 +1328,26 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
                 <span>Rendy-Style Reel Variations (1 Batch → 6 Reels)</span>
               </span>
-              <button
-                type="button"
-                onClick={handleAutoGenerateVariations}
-                disabled={activeSlides.length === 0}
-                className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer disabled:opacity-40"
-              >
-                {variations.length > 0 ? 'Regenerate 6' : 'Generate 6 Reels'}
-              </button>
+              <div className="flex items-center gap-3">
+                {variations.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportAllVariations}
+                    disabled={isRendering || activeSlides.length === 0}
+                    className="text-[11px] font-semibold text-[#E05D26] hover:underline cursor-pointer disabled:opacity-40"
+                  >
+                    Export All 6
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAutoGenerateVariations}
+                  disabled={activeSlides.length === 0}
+                  className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer disabled:opacity-40"
+                >
+                  {variations.length > 0 ? 'Regenerate 6' : 'Generate 6 Reels'}
+                </button>
+              </div>
             </div>
             {variations.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1847,48 +1990,157 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         </button>
       </div>
 
-      {/* Render Progress Overlay */}
-      {isRendering && renderProgress && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl text-center space-y-4">
-            <div className="w-12 h-12 rounded-xl bg-[#E05D26]/10 text-[#E05D26] mx-auto flex items-center justify-center animate-spin">
-              <RefreshCw className="w-6 h-6" />
+      {/* Non-Blocking Minimizable Export Queue Pill */}
+      {exportQueue.length > 0 && (() => {
+        const activeJob = exportQueue.find((j) => j.status === 'rendering') || exportQueue[0];
+        if (isQueueMinimized) {
+          return (
+            <div className="fixed bottom-16 lg:bottom-5 right-4 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-full shadow-xl px-3.5 py-2 flex items-center gap-2.5 text-xs">
+              {activeJob.status === 'rendering' ? (
+                <RefreshCw className="w-3.5 h-3.5 text-[#E05D26] animate-spin shrink-0" />
+              ) : (
+                <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              )}
+              <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[140px]">
+                {activeJob.label}
+              </span>
+              <span className="font-mono text-[11px] text-[#E05D26]">
+                {activeJob.status === 'rendering' ? `${activeJob.percentage}%` : activeJob.status.toUpperCase()}
+              </span>
+              {typeof activeJob.etaSec === 'number' && activeJob.status === 'rendering' && (
+                <span className="font-mono text-[10px] text-slate-400">~{activeJob.etaSec}s</span>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsQueueMinimized(false)}
+                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                title="Expand Export Queue"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+              {activeJob.status === 'rendering' ? (
+                <button
+                  type="button"
+                  onClick={() => abortControllerRef.current?.abort()}
+                  className="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 cursor-pointer"
+                  title="Cancel Render"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setExportQueue([])}
+                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
+          );
+        }
 
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Rendering Motion Graphic Video
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {renderProgress.stage}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div
-                  className="h-full bg-[#E05D26] transition-all duration-150 rounded-full"
-                  style={{ width: `${renderProgress.percentage}%` }}
-                />
-              </div>
-              <div className="flex justify-between text-xs font-mono text-slate-400">
-                <span>{renderProgress.percentage}%</span>
-                <span>
-                  Frame {renderProgress.currentFrame} / {renderProgress.totalFrames}
+        return (
+          <div className="fixed bottom-16 lg:bottom-5 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-4 space-y-3 text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+              <div className="flex items-center gap-2">
+                {isRendering ? (
+                  <RefreshCw className="w-4 h-4 text-[#E05D26] animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4 text-emerald-500" />
+                )}
+                <span className="font-bold text-slate-900 dark:text-white">
+                  Export Queue ({exportQueue.length})
                 </span>
               </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsQueueMinimized(true)}
+                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                  title="Minimize to keep editing"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                </button>
+                {!isRendering && (
+                  <button
+                    type="button"
+                    onClick={() => setExportQueue([])}
+                    className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
+                    title="Clear Queue"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => abortControllerRef.current?.abort()}
-              className="px-4 py-2 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-400 hover:text-red-500 cursor-pointer"
-            >
-              Cancel Render
-            </button>
+            {renderNotice && (
+              <p className="text-[10px] text-amber-600 dark:text-amber-400">{renderNotice}</p>
+            )}
+
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {exportQueue.map((job) => (
+                <div
+                  key={job.id}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-white truncate">
+                      {job.label}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                      {job.status === 'rendering'
+                        ? `${job.percentage}%${typeof job.etaSec === 'number' ? ` · ~${job.etaSec}s` : ''}`
+                        : job.status === 'done'
+                        ? 'DONE'
+                        : job.status.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-150 ${
+                        job.status === 'done'
+                          ? 'bg-emerald-500'
+                          : job.status === 'error' || job.status === 'cancelled'
+                          ? 'bg-rose-500'
+                          : 'bg-[#E05D26]'
+                      }`}
+                      style={{ width: `${job.status === 'done' ? 100 : job.percentage}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate">
+                      {job.id === activeJob.id && renderProgress
+                        ? `${renderProgress.stage} (${renderProgress.currentFrame}/${renderProgress.totalFrames})`
+                        : job.stage}
+                    </span>
+                    {job.status === 'rendering' && (
+                      <button
+                        type="button"
+                        onClick={() => abortControllerRef.current?.abort()}
+                        className="text-rose-500 hover:underline font-semibold shrink-0 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    {job.status === 'done' && job.blob && job.filename && (
+                      <button
+                        type="button"
+                        onClick={() => downloadBlob(job.blob!, job.filename!)}
+                        className="text-[#0284C7] hover:underline font-semibold shrink-0 cursor-pointer"
+                      >
+                        Download
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Footer strictly with "VistaroAI by SOLITA SOLUTIONS" */}
       <Footer onNavigate={onNavigate} onOpenAdminPanel={onOpenAdminPanel} />
