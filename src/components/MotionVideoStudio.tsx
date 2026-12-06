@@ -24,6 +24,9 @@ import {
   Layers,
   Flame,
   Droplets,
+  Undo2,
+  Redo2,
+  History,
 } from 'lucide-react';
 import {
   VideoSettings,
@@ -54,6 +57,19 @@ import {
   isCaptionInUnsafeZone,
 } from '../video/safeZones';
 import {
+  HistoryStack,
+  createHistoryStack,
+  pushHistorySnapshot,
+  undoHistorySnapshot,
+  redoHistorySnapshot,
+} from '../hooks/useMotionHistory';
+import {
+  MotionDraftSnapshot,
+  saveMotionDraft,
+  loadMotionDraft,
+  clearMotionDraft,
+} from '../video/draftStorage';
+import {
   VIDEO_PRESETS,
   getVideoDimensions,
   calculateTotalDuration,
@@ -83,6 +99,11 @@ interface MediaSlide {
   captionSize?: CaptionSize;
   captionColor?: string;
   included: boolean;
+}
+
+interface MotionEditorSnapshot {
+  slides: MediaSlide[];
+  settings: VideoSettings;
 }
 
 interface MotionVideoStudioProps {
@@ -211,6 +232,135 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [variations, setVariations] = useState<ReelVariationPreset[]>([]);
   const [activeVariationId, setActiveVariationId] = useState<string | null>(null);
   const [safeZonePlatform, setSafeZonePlatform] = useState<SafeZonePlatform>('none');
+
+  // Undo/Redo snapshot history & IndexedDB draft auto-save state
+  const [historyStack, setHistoryStack] = useState<HistoryStack<MotionEditorSnapshot>>(() =>
+    createHistoryStack<MotionEditorSnapshot>({ slides, settings })
+  );
+  const isRestoringHistoryRef = useRef<boolean>(false);
+  const lastFingerprintRef = useRef<string>('');
+  const [availableDraft, setAvailableDraft] = useState<MotionDraftSnapshot | null>(null);
+
+  const computeSnapshotFingerprint = (sList: MediaSlide[], cfg: VideoSettings): string =>
+    JSON.stringify({
+      slides: sList.map((s) => ({
+        id: s.id,
+        name: s.name,
+        motion: s.motion,
+        visualEffect: s.visualEffect,
+        captionText: s.captionText,
+        captionPos: s.captionPos,
+        included: s.included,
+      })),
+      settings: {
+        aspectRatio: cfg.aspectRatio,
+        resolution: cfg.resolution,
+        fps: cfg.fps,
+        durationPerSlide: cfg.durationPerSlide,
+        transition: cfg.transition,
+        colorGrade: cfg.colorGrade,
+        visualEffect: cfg.visualEffect,
+        viralHook: cfg.viralHook,
+        beatSyncEnabled: cfg.beatSyncEnabled,
+      },
+    });
+
+  // Record undoable snapshot & auto-save IndexedDB draft (debounced)
+  useEffect(() => {
+    const fp = computeSnapshotFingerprint(slides, settings);
+    if (!lastFingerprintRef.current) {
+      lastFingerprintRef.current = fp;
+      setHistoryStack(createHistoryStack({ slides, settings }));
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (isRestoringHistoryRef.current) {
+        isRestoringHistoryRef.current = false;
+        lastFingerprintRef.current = fp;
+      } else if (fp !== lastFingerprintRef.current) {
+        lastFingerprintRef.current = fp;
+        setHistoryStack((prev) => pushHistorySnapshot(prev, { slides, settings }));
+      }
+
+      if (slides.length > 0) {
+        const { audio: audioCfg, slides: _s, ...serialSettings } = settings;
+        void saveMotionDraft({
+          version: 1,
+          savedAt: Date.now(),
+          settings: { ...serialSettings, audioName: audioCfg?.name },
+          slides: slides.map((s) => ({
+            id: s.id,
+            name: s.name,
+            width: s.width,
+            height: s.height,
+            motion: s.motion,
+            visualEffect: s.visualEffect,
+            captionText: s.captionText,
+            captionPos: s.captionPos,
+            captionSize: s.captionSize,
+            captionColor: s.captionColor,
+            included: s.included,
+            blob: s.blob,
+          })),
+        });
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [slides, settings]);
+
+  // Check for restorable draft on mount when studio starts empty
+  useEffect(() => {
+    if (slides.length > 0) return;
+    let cancelled = false;
+    void loadMotionDraft().then((draft) => {
+      if (!cancelled && draft && draft.slides.length > 0 && draft.slides.every((s) => Boolean(s.blob))) {
+        setAvailableDraft(draft);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleUndoMotion = useCallback(() => {
+    if (historyStack.past.length === 0) return;
+    const nextStack = undoHistorySnapshot<MotionEditorSnapshot>(historyStack);
+    isRestoringHistoryRef.current = true;
+    setHistoryStack(nextStack);
+    setSlides(nextStack.present.slides);
+    setSettings(nextStack.present.settings);
+    setSelectedSlideIndex(0);
+  }, [historyStack]);
+
+  const handleRedoMotion = useCallback(() => {
+    if (historyStack.future.length === 0) return;
+    const nextStack = redoHistorySnapshot<MotionEditorSnapshot>(historyStack);
+    isRestoringHistoryRef.current = true;
+    setHistoryStack(nextStack);
+    setSlides(nextStack.present.slides);
+    setSettings(nextStack.present.settings);
+    setSelectedSlideIndex(0);
+  }, [historyStack]);
+
+  const handleRestoreDraft = () => {
+    if (!availableDraft) return;
+    const restoredSlides: MediaSlide[] = availableDraft.slides.map((s) => ({
+      ...s,
+      srcUrl: s.blob ? URL.createObjectURL(s.blob) : '',
+    }));
+    isRestoringHistoryRef.current = true;
+    setSlides(restoredSlides);
+    setSettings((prev) => ({
+      ...prev,
+      ...availableDraft.settings,
+      slides: [],
+    }));
+    setAvailableDraft(null);
+    setSelectedSlideIndex(0);
+    onToast('Draft Restored', `Restored ${restoredSlides.length} slide(s) from local draft.`, 'success');
+  };
 
   // Handle uploading multiple images or video clips
   const handleUploadFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -623,6 +773,28 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* Undo / Redo History Controls */}
+          <div className="hidden sm:flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5">
+            <button
+              type="button"
+              onClick={handleUndoMotion}
+              disabled={historyStack.past.length === 0}
+              className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedoMotion}
+              disabled={historyStack.future.length === 0}
+              className="p-1.5 rounded text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 cursor-pointer"
+              title="Redo (Ctrl+Shift+Z)"
+            >
+              <Redo2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           {existingPanels.length > 0 && (
             <button
               type="button"
@@ -681,6 +853,40 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         className="hidden"
         onChange={handleAudioUpload}
       />
+
+      {/* Restorable Local Draft Banner */}
+      {availableDraft && slides.length === 0 && (
+        <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70 text-xs">
+            <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200">
+              <History className="w-4 h-4 text-[#0284C7] shrink-0" />
+              <span>
+                Unsaved draft found ({availableDraft.slides.length} slide{availableDraft.slides.length !== 1 ? 's' : ''}, saved{' '}
+                {new Date(availableDraft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRestoreDraft}
+                className="px-3 py-1 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold cursor-pointer"
+              >
+                Restore Last Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAvailableDraft(null);
+                  void clearMotionDraft();
+                }}
+                className="px-2 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Studio Viewport */}
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

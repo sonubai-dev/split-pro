@@ -569,6 +569,68 @@ async function main() {
     details: safeZoneDetails,
   });
 
+  // Test 32: Motion Studio Undo/Redo Snapshot Stack & Draft Serialization
+  let draftHistoryPassed = false;
+  let draftHistoryDetails = 'Failed';
+  try {
+    const {
+      createHistoryStack,
+      pushHistorySnapshot,
+      undoHistorySnapshot,
+      redoHistorySnapshot,
+    } = await import('../src/hooks/useMotionHistory');
+    const { serializeDraftSnapshot, parseDraftSnapshot } = await import('../src/video/draftStorage');
+
+    let stack = createHistoryStack({ count: 1 });
+    stack = pushHistorySnapshot(stack, { count: 2 });
+    stack = pushHistorySnapshot(stack, { count: 3 });
+    const afterUndo = undoHistorySnapshot(stack);
+    const afterRedo = redoHistorySnapshot(afterUndo);
+
+    const rawJson = serializeDraftSnapshot({
+      version: 1,
+      savedAt: 1700000000000,
+      settings: {
+        aspectRatio: '9:16',
+        resolution: '1080p',
+        fps: 30,
+        durationPerSlide: 3,
+        motionDefault: 'push_in',
+        transition: 'fade',
+        transitionDuration: 0.5,
+        easing: 'ease-in-out',
+        fitMode: 'cover',
+      },
+      slides: [
+        { id: 's1', name: 'slide-1.png', width: 1080, height: 1920, motion: 'push_in', included: true },
+      ],
+    });
+    const parsedValid = parseDraftSnapshot(rawJson);
+    const parsedCorrupt = parseDraftSnapshot('{broken json');
+    const parsedWrongVer = parseDraftSnapshot('{"version":99}');
+
+    draftHistoryPassed =
+      stack.present.count === 3 &&
+      afterUndo.present.count === 2 &&
+      afterUndo.future.length === 1 &&
+      afterRedo.present.count === 3 &&
+      parsedValid !== null &&
+      parsedValid.slides.length === 1 &&
+      parsedCorrupt === null &&
+      parsedWrongVer === null;
+    draftHistoryDetails = `undo=${afterUndo.present.count}, redo=${afterRedo.present.count}, corruptSafe=${parsedCorrupt === null}`;
+  } catch (e: any) {
+    draftHistoryDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Motion Studio Undo/Redo Stack & Safe Draft Snapshot Parser',
+    category: 'State',
+    passed: draftHistoryPassed,
+    durationMs: 1,
+    details: draftHistoryDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {
