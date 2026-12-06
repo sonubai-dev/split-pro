@@ -768,6 +768,33 @@ async function main() {
     details: compareDetails,
   });
 
+  // Test 35: Mobile Tabbed Control Sheet Definitions
+  let mobileTabsPassed = false;
+  let mobileTabsDetails = 'Failed';
+  try {
+    const { getStudioInspectorTabs, isInspectorSectionVisible } = await import('../src/video/studioTabs');
+    const tabs = getStudioInspectorTabs();
+    const ids = tabs.map((t) => t.id).join(',');
+    mobileTabsPassed =
+      tabs.length === 4 &&
+      ids === 'motion,look,hooks,audio' &&
+      tabs.every((t) => Boolean(t.label) && Boolean(t.shortLabel)) &&
+      isInspectorSectionVisible('look', 'look', true) === true &&
+      isInspectorSectionVisible('look', 'audio', true) === false &&
+      isInspectorSectionVisible('look', 'audio', false) === true;
+    mobileTabsDetails = `tabs=[${ids}], mobileFilter=true`;
+  } catch (e: any) {
+    mobileTabsDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Mobile Studio Tabbed Control Sheet Definitions',
+    category: 'State',
+    passed: mobileTabsPassed,
+    durationMs: 1,
+    details: mobileTabsDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

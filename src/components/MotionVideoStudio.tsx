@@ -78,6 +78,10 @@ import {
   isEditableKeyboardTarget,
 } from '../video/timelineUtils';
 import {
+  StudioInspectorTabId,
+  getStudioInspectorTabs,
+} from '../video/studioTabs';
+import {
   VIDEO_PRESETS,
   getVideoDimensions,
   calculateTotalDuration,
@@ -245,6 +249,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [safeZonePlatform, setSafeZonePlatform] = useState<SafeZonePlatform>('none');
   const [draggedSlideIndex, setDraggedSlideIndex] = useState<number | null>(null);
   const [compareOriginal, setCompareOriginal] = useState<boolean>(false);
+  const [activeMobileTab, setActiveMobileTab] = useState<StudioInspectorTabId>('motion');
 
   // Undo/Redo snapshot history & IndexedDB draft auto-save state
   const [historyStack, setHistoryStack] = useState<HistoryStack<MotionEditorSnapshot>>(() =>
@@ -979,8 +984,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
       {/* Main Studio Viewport */}
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Canvas Preview Player */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+        {/* Left Column: Sticky Canvas Preview Player on mobile */}
+        <div className="lg:col-span-7 lg:sticky lg:top-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#E05D26]" />
@@ -1020,7 +1025,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           </div>
 
           {/* Interactive Player Viewport */}
-          <div className="relative w-full aspect-[9/16] max-h-[480px] mx-auto bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center shadow-inner">
+          <div className="relative w-full aspect-[9/16] max-h-[36vh] sm:max-h-[420px] lg:max-h-[480px] mx-auto bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center shadow-inner">
             <canvas
               ref={canvasRef}
               width={targetWidth}
@@ -1237,7 +1242,25 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         </div>
 
         {/* Right Column: Settings & Slide Inspector */}
-        <div className="lg:col-span-5 space-y-5">
+        <div className="lg:col-span-5 space-y-4 sm:space-y-5 pb-16 lg:pb-0">
+          {/* Mobile Tabbed Control Sheet Switcher (< lg) */}
+          <div className="lg:hidden sticky top-28 z-20 grid grid-cols-4 gap-1 p-1 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-sm text-[11px]">
+            {getStudioInspectorTabs().map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveMobileTab(tab.id)}
+                className={`py-1.5 px-2 rounded-lg font-semibold transition-all cursor-pointer truncate ${
+                  activeMobileTab === tab.id
+                    ? 'bg-[#E05D26] text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {tab.shortLabel}
+              </button>
+            ))}
+          </div>
+
           {/* Section: Global Video Settings */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4 text-xs">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
@@ -1248,6 +1271,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 {settings.aspectRatio} · {settings.resolution}
               </span>
             </div>
+
+            <div className={activeMobileTab === 'motion' ? 'space-y-4' : 'hidden lg:block space-y-4'}>
 
             {/* Aspect Ratio */}
             <div className="space-y-1.5">
@@ -1359,8 +1384,10 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               </div>
             </div>
 
+            </div>
+
             {/* Soundtrack Upload + Beat Sync */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
+            <div className={`${activeMobileTab === 'audio' ? 'block' : 'hidden lg:block'} pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2`}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Music className="w-3.5 h-3.5 text-[#E05D26]" />
@@ -1422,8 +1449,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               )}
             </div>
 
-            {/* Rendy Look, Procedural Visual FX & Viral Hook */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-3">
+            {/* Rendy Look & Procedural Visual FX */}
+            <div className={`${activeMobileTab === 'look' ? 'block' : 'hidden lg:block'} pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-3`}>
               <div className="space-y-1">
                 <label className="text-slate-600 dark:text-slate-400 font-medium">Atmosphere Look:</label>
                 <div className="grid grid-cols-5 gap-1 text-[10px]">
@@ -1487,7 +1514,9 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 </p>
               </div>
 
-              <div className="space-y-1.5">
+              </div>
+
+              <div className={`${activeMobileTab === 'hooks' ? 'block' : 'hidden lg:block'} pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5`}>
                 <div className="flex items-center justify-between">
                   <label className="text-slate-600 dark:text-slate-400 font-medium">Viral Text Hook (Opening):</label>
                   {settings.viralHook?.text && (
@@ -1559,11 +1588,10 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   )}
                 </div>
               </div>
-            </div>
           </div>
 
           {/* Section: Slide Sequence & Ken Burns Motion Inspector */}
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4 text-xs">
+          <div className={`${activeMobileTab === 'motion' || activeMobileTab === 'hooks' ? 'block' : 'hidden lg:block'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs space-y-4 text-xs`}>
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
               <span className="font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
                 SLIDE TIMELINE & MOTION ({slides.length})
@@ -1787,6 +1815,37 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           </div>
         </div>
       </main>
+
+      {/* Sticky Mobile Bottom Play & Export Command Bar (< lg) */}
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 dark:bg-[#0E1420]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
+        <button
+          type="button"
+          onClick={() => setIsPlaying((p) => !p)}
+          disabled={activeSlides.length === 0}
+          className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+        >
+          {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+          <span>{isPlaying ? 'Pause' : 'Play'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={handleUndoMotion}
+          disabled={historyStack.past.length === 0}
+          className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-35 cursor-pointer"
+          title="Undo"
+        >
+          <Undo2 className="w-4 h-4" />
+        </button>
+        <button
+          type="button"
+          onClick={handleStartRender}
+          disabled={isRendering || activeSlides.length === 0}
+          className="flex-1 py-2 px-3 rounded-xl bg-[#E05D26] hover:bg-[#C94E1B] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>{isRendering ? 'Rendering...' : 'Export MP4'}</span>
+        </button>
+      </div>
 
       {/* Render Progress Overlay */}
       {isRendering && renderProgress && (
