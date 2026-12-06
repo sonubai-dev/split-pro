@@ -631,6 +631,62 @@ async function main() {
     details: draftHistoryDetails,
   });
 
+  // Test 33: Drag-to-Reorder Filmstrip, Beat Markers & Keyboard Target Guard
+  let timelinePassed = false;
+  let timelineDetails = 'Failed';
+  try {
+    const {
+      reorderArrayItem,
+      getSlideStartTimesSec,
+      getBeatMarkerPercentages,
+      isEditableKeyboardTarget,
+    } = await import('../src/video/timelineUtils');
+
+    const reordered = reorderArrayItem(['a', 'b', 'c'], 0, 2);
+    const boundsSafe = reorderArrayItem(['a', 'b'], -1, 1);
+    const starts = getSlideStartTimesSec({
+      aspectRatio: '9:16',
+      resolution: '1080p',
+      fps: 30,
+      durationPerSlide: 2,
+      beatSyncEnabled: true,
+      slideDurationsSec: [1.5, 2.5, 2],
+      motionDefault: 'push_in',
+      transition: 'fade',
+      transitionDuration: 0.5,
+      easing: 'ease-in-out',
+      fitMode: 'cover',
+      slides: [
+        { id: '1', panelIndex: 0, included: true, motion: 'push_in' },
+        { id: '2', panelIndex: 1, included: true, motion: 'slide_left' },
+        { id: '3', panelIndex: 2, included: true, motion: 'parallax_left' },
+      ],
+    });
+    const ticks = getBeatMarkerPercentages([0.5, 1.5, 3.0], 4);
+    const zeroDurTicks = getBeatMarkerPercentages([0.5], 0);
+
+    timelinePassed =
+      reordered.join(',') === 'b,c,a' &&
+      boundsSafe.join(',') === 'a,b' &&
+      starts.join(',') === '0,1.5,4' &&
+      ticks.join(',') === '12.5,37.5,75' &&
+      zeroDurTicks.length === 0 &&
+      isEditableKeyboardTarget('INPUT') === true &&
+      isEditableKeyboardTarget('TEXTAREA') === true &&
+      isEditableKeyboardTarget('BUTTON') === false;
+    timelineDetails = `reordered=[${reordered.join(',')}], starts=[${starts.join(',')}], ticks=[${ticks.join(',')}]`;
+  } catch (e: any) {
+    timelineDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Drag-to-Reorder Filmstrip, Beat Ticks & Keyboard Target Guard',
+    category: 'Video',
+    passed: timelinePassed,
+    durationMs: 1,
+    details: timelineDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

@@ -27,6 +27,7 @@ import {
   Undo2,
   Redo2,
   History,
+  ChevronLeft,
 } from 'lucide-react';
 import {
   VideoSettings,
@@ -69,6 +70,12 @@ import {
   loadMotionDraft,
   clearMotionDraft,
 } from '../video/draftStorage';
+import {
+  reorderArrayItem,
+  getSlideStartTimesSec,
+  getBeatMarkerPercentages,
+  isEditableKeyboardTarget,
+} from '../video/timelineUtils';
 import {
   VIDEO_PRESETS,
   getVideoDimensions,
@@ -223,6 +230,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   }));
 
   const totalDuration = calculateTotalDuration({ ...settings, slides: slideConfigs });
+  const slideStartTimesSec = getSlideStartTimesSec({ ...settings, slides: slideConfigs });
+  const beatMarkerPercents = getBeatMarkerPercentages(settings.audio?.beatTimesSec, totalDuration);
   const { width: targetWidth, height: targetHeight } = getVideoDimensions(
     settings.aspectRatio,
     settings.resolution
@@ -232,6 +241,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [variations, setVariations] = useState<ReelVariationPreset[]>([]);
   const [activeVariationId, setActiveVariationId] = useState<string | null>(null);
   const [safeZonePlatform, setSafeZonePlatform] = useState<SafeZonePlatform>('none');
+  const [draggedSlideIndex, setDraggedSlideIndex] = useState<number | null>(null);
 
   // Undo/Redo snapshot history & IndexedDB draft auto-save state
   const [historyStack, setHistoryStack] = useState<HistoryStack<MotionEditorSnapshot>>(() =>
@@ -343,6 +353,69 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     setSettings(nextStack.present.settings);
     setSelectedSlideIndex(0);
   }, [historyStack]);
+
+  const handleReorderSlide = useCallback((fromIdx: number, toIdx: number) => {
+    setSlides((prev) => reorderArrayItem(prev, fromIdx, toIdx));
+    setSelectedSlideIndex(toIdx);
+  }, []);
+
+  // Keyboard transport & slide shortcuts (Space play/pause, Left/Right step, Delete remove, Ctrl+Z/Shift+Z)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (isEditableKeyboardTarget(target?.tagName) || target?.isContentEditable) {
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedoMotion();
+        } else {
+          handleUndoMotion();
+        }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedoMotion();
+        return;
+      }
+
+      if (slides.length === 0) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIsPlaying(false);
+        const nextIdx = Math.max(0, selectedSlideIndex - 1);
+        setSelectedSlideIndex(nextIdx);
+        setCurrentTimeSec(slideStartTimesSec[nextIdx] ?? 0);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIsPlaying(false);
+        const nextIdx = Math.min(slides.length - 1, selectedSlideIndex + 1);
+        setSelectedSlideIndex(nextIdx);
+        setCurrentTimeSec(slideStartTimesSec[nextIdx] ?? 0);
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        setSlides((prev) => prev.filter((_, i) => i !== selectedSlideIndex));
+        setSelectedSlideIndex((idx) => Math.max(0, idx - 1));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    slides.length,
+    selectedSlideIndex,
+    slideStartTimesSec,
+    handleUndoMotion,
+    handleRedoMotion,
+  ]);
 
   const handleRestoreDraft = () => {
     if (!availableDraft) return;
@@ -1017,20 +1090,33 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             )}
           </div>
 
-          {/* Scrubber & Controls */}
+          {/* Scrubber & Controls with Beat-Onset Tick Marks */}
           <div className="space-y-2 pt-2">
-            <input
-              type="range"
-              min="0"
-              max={Math.max(1, totalDuration)}
-              step="0.05"
-              value={currentTimeSec}
-              onChange={(e) => {
-                setIsPlaying(false);
-                setCurrentTimeSec(parseFloat(e.target.value));
-              }}
-              className="w-full accent-[#E05D26] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
-            />
+            <div className="relative pt-1 pb-1">
+              <input
+                type="range"
+                min="0"
+                max={Math.max(1, totalDuration)}
+                step="0.05"
+                value={currentTimeSec}
+                onChange={(e) => {
+                  setIsPlaying(false);
+                  setCurrentTimeSec(parseFloat(e.target.value));
+                }}
+                className="relative z-10 w-full accent-[#E05D26] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
+              />
+              {beatMarkerPercents.length > 0 && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2">
+                  {beatMarkerPercents.slice(0, 64).map((pct, i) => (
+                    <span
+                      key={i}
+                      style={{ left: `${pct}%` }}
+                      className="absolute bottom-0 w-0.5 h-1.5 bg-[#0284C7]/75 rounded-full"
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="flex items-center justify-between text-xs font-mono">
               <div className="flex items-center gap-2">
@@ -1450,23 +1536,69 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               </button>
             </div>
 
-            {/* Horizontal thumbnail slide list */}
+            {/* Drag-to-Reorder Horizontal Filmstrip */}
             <div className="flex gap-2 overflow-x-auto pb-2">
               {slides.map((s, idx) => (
                 <div
                   key={s.id}
-                  onClick={() => setSelectedSlideIndex(idx)}
-                  className={`w-20 shrink-0 aspect-[9/16] rounded-lg overflow-hidden border-2 relative cursor-pointer transition-all ${
+                  draggable
+                  onDragStart={() => setDraggedSlideIndex(idx)}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (draggedSlideIndex !== null && draggedSlideIndex !== idx) {
+                      handleReorderSlide(draggedSlideIndex, idx);
+                      setDraggedSlideIndex(idx);
+                    }
+                  }}
+                  onDragEnd={() => setDraggedSlideIndex(null)}
+                  onClick={() => {
+                    setSelectedSlideIndex(idx);
+                    const targetTime = slideStartTimesSec[idx];
+                    if (typeof targetTime === 'number') {
+                      setIsPlaying(false);
+                      setCurrentTimeSec(targetTime);
+                    }
+                  }}
+                  className={`group w-20 shrink-0 aspect-[9/16] rounded-lg overflow-hidden border-2 relative cursor-grab active:cursor-grabbing transition-all ${
                     selectedSlideIndex === idx
                       ? 'border-[#E05D26] shadow-md ring-2 ring-[#E05D26]/20'
                       : s.included
                       ? 'border-slate-200 dark:border-slate-700 opacity-90'
                       : 'border-slate-200 dark:border-slate-800 opacity-40'
                   }`}
+                  title="Drag to reorder slide or click to jump playhead"
                 >
-                  <img src={s.srcUrl} alt={s.name} className="w-full h-full object-cover" />
+                  <img src={s.srcUrl} alt={s.name} draggable={false} className="w-full h-full object-cover" />
                   <div className="absolute top-1 left-1 px-1 rounded bg-black/60 text-[9px] font-mono text-white">
                     #{idx + 1}
+                  </div>
+                  <div className="absolute top-1 right-1 hidden group-hover:flex items-center gap-0.5">
+                    {idx > 0 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReorderSlide(idx, idx - 1);
+                        }}
+                        className="p-0.5 rounded bg-black/70 text-white hover:bg-[#E05D26] cursor-pointer"
+                        title="Move left"
+                      >
+                        <ChevronLeft className="w-2.5 h-2.5" />
+                      </button>
+                    )}
+                    {idx < slides.length - 1 && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleReorderSlide(idx, idx + 1);
+                        }}
+                        className="p-0.5 rounded bg-black/70 text-white hover:bg-[#E05D26] cursor-pointer"
+                        title="Move right"
+                      >
+                        <ChevronRight className="w-2.5 h-2.5" />
+                      </button>
+                    )}
                   </div>
                   <div className="absolute bottom-1 right-1 px-1 rounded bg-black/60 text-[8px] font-mono text-white capitalize">
                     {s.motion.replace('_', ' ')}
