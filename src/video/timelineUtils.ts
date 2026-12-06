@@ -67,3 +67,20 @@ export function isEditableKeyboardTarget(tagName: string | undefined | null): bo
   const upper = tagName.toUpperCase();
   return upper === 'INPUT' || upper === 'TEXTAREA' || upper === 'SELECT';
 }
+
+/**
+ * Returns `blob:` URLs from `trackedUrls` that are no longer referenced anywhere in `activeUrls`.
+ */
+export function collectUnusedBlobUrls(
+  trackedUrls: Iterable<string>,
+  activeUrls: Iterable<string>
+): string[] {
+  const activeSet = new Set(activeUrls);
+  const unused: string[] = [];
+  for (const url of trackedUrls) {
+    if (typeof url === 'string' && url.startsWith('blob:') && !activeSet.has(url)) {
+      unused.push(url);
+    }
+  }
+  return unused;
+}

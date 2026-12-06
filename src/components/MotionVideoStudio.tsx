@@ -57,6 +57,7 @@ import { getDemoMotionStoryboardSpecs, svgDataUrlToBlob } from '../video/demoSto
 import {
   SafeZonePlatform,
   getSafeZoneMargins,
+  getPreviewContainerClasses,
   isCaptionInUnsafeZone,
 } from '../video/safeZones';
 import {
@@ -77,6 +78,7 @@ import {
   getSlideStartTimesSec,
   getBeatMarkerPercentages,
   isEditableKeyboardTarget,
+  collectUnusedBlobUrls,
 } from '../video/timelineUtils';
 import {
   StudioInspectorTabId,
@@ -161,7 +163,10 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   }, [initialVideoUrl, onToast]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  const loadedHandoffNonceRef = useRef<number>(0);
+  const loadedHandoffNonceRef = useRef<number>(existingPanels && existingPanels.length > 0 ? handoffNonce : 0);
+  const trackedBlobUrlsRef = useRef<Set<string>>(new Set());
+  const bitmapCacheRef = useRef<Map<string, ImageBitmap | HTMLCanvasElement>>(new Map());
+  const historyDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Slides state
   const [slides, setSlides] = useState<MediaSlide[]>(() => {
@@ -199,9 +204,16 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         srcUrl: spec.blob ? URL.createObjectURL(spec.blob) : '',
       }));
       const inferredAspect = inferVideoAspectRatioFromPanels(existingPanels);
+      const nextSettings: VideoSettings = { ...settings, aspectRatio: inferredAspect };
+      if (historyDebounceRef.current) clearTimeout(historyDebounceRef.current);
+      lastFingerprintRef.current = JSON.stringify({
+        slides: imported.map((s) => s.id),
+        aspectRatio: inferredAspect,
+      });
+      setHistoryStack(createHistoryStack<MotionEditorSnapshot>({ slides: imported, settings: nextSettings }));
       setSlides(imported);
       setSelectedSlideIndex(0);
-      setSettings((prev) => ({ ...prev, aspectRatio: inferredAspect }));
+      setSettings(nextSettings);
       onToast(
         'Sliced Panels Loaded',
         `Loaded ${imported.length} sliced panel(s) with ${inferredAspect} framing.`,
@@ -289,6 +301,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         visualEffect: s.visualEffect,
         captionText: s.captionText,
         captionPos: s.captionPos,
+        captionSize: s.captionSize,
+        captionColor: s.captionColor,
         included: s.included,
       })),
       settings: {
@@ -297,10 +311,16 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         fps: cfg.fps,
         durationPerSlide: cfg.durationPerSlide,
         transition: cfg.transition,
+        transitionDuration: cfg.transitionDuration,
+        easing: cfg.easing,
+        fitMode: cfg.fitMode,
         colorGrade: cfg.colorGrade,
         visualEffect: cfg.visualEffect,
         viralHook: cfg.viralHook,
         beatSyncEnabled: cfg.beatSyncEnabled,
+        beatPulseIntensity: cfg.beatPulseIntensity,
+        slideDurationsSec: cfg.slideDurationsSec,
+        audioName: cfg.audio?.name,
       },
     });
 
@@ -314,6 +334,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     }
 
     const timer = setTimeout(() => {
+      historyDebounceRef.current = null;
       if (isRestoringHistoryRef.current) {
         isRestoringHistoryRef.current = false;
         lastFingerprintRef.current = fp;
@@ -345,9 +366,57 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         });
       }
     }, 350);
+    historyDebounceRef.current = timer;
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      historyDebounceRef.current = null;
+    };
   }, [slides, settings]);
+
+  // Garbage-collect blob URLs no longer referenced by active slides, audio, or Undo/Redo stack
+  useEffect(() => {
+    const referencedUrls = new Set<string>();
+    const addSnapUrls = (snap: MotionEditorSnapshot) => {
+      snap.slides.forEach((s) => {
+        if (s.srcUrl) {
+          trackedBlobUrlsRef.current.add(s.srcUrl);
+          referencedUrls.add(s.srcUrl);
+        }
+      });
+      if (snap.settings.audio?.blobUrl) {
+        trackedBlobUrlsRef.current.add(snap.settings.audio.blobUrl);
+        referencedUrls.add(snap.settings.audio.blobUrl);
+      }
+    };
+    addSnapUrls({ slides, settings });
+    addSnapUrls(historyStack.present);
+    historyStack.past.forEach(addSnapUrls);
+    historyStack.future.forEach(addSnapUrls);
+
+    const unused = collectUnusedBlobUrls(trackedBlobUrlsRef.current, referencedUrls);
+    unused.forEach((u) => {
+      URL.revokeObjectURL(u);
+      trackedBlobUrlsRef.current.delete(u);
+    });
+  }, [slides, settings, historyStack]);
+
+  // Cleanup all remaining blob URLs, cached ImageBitmaps, and in-flight renders on unmount
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+      trackedBlobUrlsRef.current.forEach((u) => {
+        URL.revokeObjectURL(u);
+      });
+      trackedBlobUrlsRef.current.clear();
+      bitmapCacheRef.current.forEach((bmp) => {
+        if ('close' in bmp && typeof bmp.close === 'function') {
+          bmp.close();
+        }
+      });
+      bitmapCacheRef.current.clear();
+    };
+  }, []);
 
   // Check for restorable draft on mount when studio starts empty
   useEffect(() => {
@@ -364,19 +433,35 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   }, []);
 
   const handleUndoMotion = useCallback(() => {
-    if (historyStack.past.length === 0) return;
-    const nextStack = undoHistorySnapshot<MotionEditorSnapshot>(historyStack);
+    if (historyDebounceRef.current) {
+      clearTimeout(historyDebounceRef.current);
+      historyDebounceRef.current = null;
+    }
+    const fp = computeSnapshotFingerprint(slides, settings);
+    let workingStack = historyStack;
+    if (fp !== lastFingerprintRef.current) {
+      workingStack = pushHistorySnapshot(workingStack, { slides, settings });
+      lastFingerprintRef.current = fp;
+    }
+    if (workingStack.past.length === 0) return;
+    const nextStack = undoHistorySnapshot<MotionEditorSnapshot>(workingStack);
     isRestoringHistoryRef.current = true;
+    lastFingerprintRef.current = computeSnapshotFingerprint(nextStack.present.slides, nextStack.present.settings);
     setHistoryStack(nextStack);
     setSlides(nextStack.present.slides);
     setSettings(nextStack.present.settings);
     setSelectedSlideIndex(0);
-  }, [historyStack]);
+  }, [historyStack, slides, settings]);
 
   const handleRedoMotion = useCallback(() => {
+    if (historyDebounceRef.current) {
+      clearTimeout(historyDebounceRef.current);
+      historyDebounceRef.current = null;
+    }
     if (historyStack.future.length === 0) return;
     const nextStack = redoHistorySnapshot<MotionEditorSnapshot>(historyStack);
     isRestoringHistoryRef.current = true;
+    lastFingerprintRef.current = computeSnapshotFingerprint(nextStack.present.slides, nextStack.present.settings);
     setHistoryStack(nextStack);
     setSlides(nextStack.present.slides);
     setSettings(nextStack.present.settings);
@@ -460,17 +545,24 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
   const handleRestoreDraft = () => {
     if (!availableDraft) return;
+    if (historyDebounceRef.current) {
+      clearTimeout(historyDebounceRef.current);
+      historyDebounceRef.current = null;
+    }
     const restoredSlides: MediaSlide[] = availableDraft.slides.map((s) => ({
       ...s,
       srcUrl: s.blob ? URL.createObjectURL(s.blob) : '',
     }));
-    isRestoringHistoryRef.current = true;
-    setSlides(restoredSlides);
-    setSettings((prev) => ({
-      ...prev,
+    const restoredSettings: VideoSettings = {
+      ...settings,
       ...availableDraft.settings,
       slides: [],
-    }));
+    };
+    isRestoringHistoryRef.current = true;
+    lastFingerprintRef.current = computeSnapshotFingerprint(restoredSlides, restoredSettings);
+    setHistoryStack(createHistoryStack<MotionEditorSnapshot>({ slides: restoredSlides, settings: restoredSettings }));
+    setSlides(restoredSlides);
+    setSettings(restoredSettings);
     setAvailableDraft(null);
     setSelectedSlideIndex(0);
     onToast('Draft Restored', `Restored ${restoredSlides.length} slide(s) from local draft.`, 'success');
@@ -567,7 +659,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     onToast('Panels Imported', `Imported ${imported.length} sliced storyboard panels.`, 'success');
   };
 
-  // Re-decode bitmaps whenever active slides or dimensions change
+  // Re-decode bitmaps only when slide srcUrls or target dimensions change (evicting stale bitmaps cleanly)
+  const slideMediaKey = activeSlides.map((s) => `${s.id}:${s.srcUrl}`).join('|');
   useEffect(() => {
     let cancelled = false;
 
@@ -577,9 +670,17 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         return;
       }
 
+      const activeKeys = new Set<string>();
       const bitmaps: (ImageBitmap | HTMLCanvasElement)[] = [];
       for (const slide of activeSlides) {
         if (cancelled) return;
+        const cacheKey = `${slide.srcUrl}|${targetWidth}x${targetHeight}`;
+        activeKeys.add(cacheKey);
+        const cached = bitmapCacheRef.current.get(cacheKey);
+        if (cached) {
+          bitmaps.push(cached);
+          continue;
+        }
         try {
           const fakePanel: PanelSlice = {
             id: slide.id,
@@ -598,11 +699,22 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             blob: slide.blob,
           };
           const bmp = await prepareSlideBitmap(fakePanel, targetWidth, targetHeight);
+          bitmapCacheRef.current.set(cacheKey, bmp);
           bitmaps.push(bmp);
         } catch (e) {
           console.error('Failed to prepare slide bitmap:', e);
         }
       }
+
+      // Close evicted bitmaps no longer needed
+      bitmapCacheRef.current.forEach((bmp, k) => {
+        if (!activeKeys.has(k)) {
+          if ('close' in bmp && typeof bmp.close === 'function') {
+            bmp.close();
+          }
+          bitmapCacheRef.current.delete(k);
+        }
+      });
 
       if (!cancelled) {
         setSlideBitmaps(bitmaps);
@@ -613,7 +725,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [slides, targetWidth, targetHeight]);
+  }, [slideMediaKey, targetWidth, targetHeight]);
 
   // Real-time canvas render loop
   const drawCurrentFrame = useCallback(
@@ -1185,8 +1297,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
       {/* Main Studio Viewport */}
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Sticky Canvas Preview Player on mobile */}
-        <div className="lg:col-span-7 lg:sticky lg:top-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
+        {/* Left Column: Sticky Canvas Preview Player (mobile & desktop) */}
+        <div className="lg:col-span-7 sticky top-12 lg:top-28 z-20 lg:z-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#E05D26]" />
@@ -1226,36 +1338,20 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           </div>
 
           {/* Interactive Player Viewport */}
-          <div className="relative w-full aspect-[9/16] max-h-[36vh] sm:max-h-[420px] lg:max-h-[480px] mx-auto bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center shadow-inner">
-            <canvas
-              ref={canvasRef}
-              width={targetWidth}
-              height={targetHeight}
-              className="w-full h-full object-contain"
-            />
+          <div className="relative w-full h-[36vh] sm:h-[420px] lg:h-[480px] mx-auto bg-slate-950 rounded-xl overflow-hidden flex items-center justify-center shadow-inner p-1">
+            <div className={`relative ${getPreviewContainerClasses(settings.aspectRatio)} flex items-center justify-center`}>
+              <canvas
+                ref={canvasRef}
+                width={targetWidth}
+                height={targetHeight}
+                className="w-full h-full object-contain rounded-sm"
+              />
 
-            {slides.length > 0 && compareOriginal && (
-              <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 border border-white/20 text-[10px] font-mono font-bold text-amber-300 tracking-wider">
-                {getCanvasPreviewModeLabel(true)}
-              </div>
-            )}
-
-            {/* Preview-only Social Safe-Zone Overlay (never burned into exported video) */}
-            {safeZonePlatform !== 'none' && slides.length > 0 && (() => {
-              const sz = getSafeZoneMargins(safeZonePlatform, settings.aspectRatio);
-              return (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                  <div
-                    className="relative h-full max-w-full border border-dashed border-sky-400/70"
-                    style={{
-                      aspectRatio:
-                        settings.aspectRatio === '9:16'
-                          ? '9 / 16'
-                          : settings.aspectRatio === '16:9'
-                          ? '16 / 9'
-                          : '1 / 1',
-                    }}
-                  >
+              {/* Preview-only Social Safe-Zone Overlay synced 1:1 with canvas aspect box */}
+              {safeZonePlatform !== 'none' && slides.length > 0 && (() => {
+                const sz = getSafeZoneMargins(safeZonePlatform, settings.aspectRatio);
+                return (
+                  <div className="pointer-events-none absolute inset-0 border border-dashed border-sky-400/70">
                     {/* Top UI occlusion */}
                     <div
                       className="absolute inset-x-0 top-0 bg-amber-500/15 border-b border-dashed border-amber-400/70 flex items-end justify-center pb-0.5"
@@ -1284,9 +1380,15 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                       </span>
                     </div>
                   </div>
-                </div>
-              );
-            })()}
+                );
+              })()}
+            </div>
+
+            {slides.length > 0 && compareOriginal && (
+              <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded-md bg-black/75 border border-white/20 text-[10px] font-mono font-bold text-amber-300 tracking-wider">
+                {getCanvasPreviewModeLabel(true)}
+              </div>
+            )}
 
             {slides.length === 0 && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-3 bg-slate-950/85">
@@ -1352,6 +1454,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   type="button"
                   onClick={() => setIsPlaying(!isPlaying)}
                   disabled={activeSlides.length === 0}
+                  aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
                   className="w-8 h-8 rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white flex items-center justify-center cursor-pointer disabled:opacity-50"
                 >
                   {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
@@ -1457,7 +1560,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         {/* Right Column: Settings & Slide Inspector */}
         <div className="lg:col-span-5 space-y-4 sm:space-y-5 pb-16 lg:pb-0">
           {/* Mobile Tabbed Control Sheet Switcher (< lg) */}
-          <div className="lg:hidden sticky top-28 z-20 grid grid-cols-4 gap-1 p-1 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-sm text-[11px]">
+          <div className="lg:hidden grid grid-cols-4 gap-1 p-1 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-sm text-[11px]">
             {getStudioInspectorTabs().map((tab) => (
               <button
                 key={tab.id}

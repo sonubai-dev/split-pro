@@ -50,7 +50,7 @@ import { PanelSlice, ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
 import { createAndDownloadBatchZip } from './lib/exportUtils';
 import { incrementUserExportCount, saveExportMetadata } from './lib/firebase';
-import { AppView, parseViewFromHash, viewToHash } from './lib/viewRouter';
+import { AppView, parseViewFromHash, resolveAuthorizedView, viewToHash } from './lib/viewRouter';
 import { generativeQueue } from './services/queueEngine';
 import {
   connectAgentBridge,
@@ -174,12 +174,29 @@ export default function App() {
   );
 
   useEffect(() => {
+    const isSuspended = userProfile?.status === 'suspended';
+    if (isSuspended && resolveAuthorizedView(currentView, true) !== currentView) {
+      setCurrentView('home');
+      if (typeof window !== 'undefined') {
+        window.location.hash = viewToHash('home');
+      }
+      addToast(
+        'Account Suspended',
+        'Your account has been suspended by an administrator. Studio access and exports are restricted.',
+        'error'
+      );
+    }
+  }, [userProfile?.status, currentView, addToast]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
       const next = parseViewFromHash(window.location.hash);
       if (next === 'slicer' || next === 'video') {
         if (!requireAuth(next)) {
-          window.location.hash = viewToHash(currentView);
+          const fallback = resolveAuthorizedView(currentView, userProfile?.status === 'suspended');
+          setCurrentView(fallback);
+          window.location.hash = viewToHash(fallback);
           return;
         }
       }
@@ -187,7 +204,7 @@ export default function App() {
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [requireAuth, currentView]);
+  }, [requireAuth, currentView, userProfile?.status]);
   
   // Agent Access layer state
   const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);

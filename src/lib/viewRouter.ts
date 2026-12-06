@@ -28,6 +28,16 @@ export function viewToHash(view: AppView): string {
 }
 
 /**
+ * Enforces suspension status across URL hash deep links and navigation transitions.
+ */
+export function resolveAuthorizedView(target: AppView, isSuspended: boolean): AppView {
+  if (isSuspended && target !== 'home') {
+    return 'home';
+  }
+  return target;
+}
+
+/**
  * Extracts an optional `?preset=` parameter from a URL hash fragment.
  */
 export function parsePresetFromHash(hash: string): string | null {

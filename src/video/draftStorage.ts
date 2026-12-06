@@ -52,7 +52,8 @@ export function parseDraftSnapshot(json: string): MotionDraftSnapshot | null {
   try {
     const parsed = JSON.parse(json);
     if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) return null;
-    if (!parsed.settings || !Array.isArray(parsed.slides)) return null;
+    if (!parsed.settings || typeof parsed.settings !== 'object' || Array.isArray(parsed.settings)) return null;
+    if (!Array.isArray(parsed.slides)) return null;
     return parsed as MotionDraftSnapshot;
   } catch {
     return null;
@@ -78,34 +79,58 @@ function openDraftDb(): Promise<IDBDatabase | null> {
   });
 }
 
-export async function saveMotionDraft(draft: MotionDraftSnapshot): Promise<void> {
+async function writeDraftToIdb(draft: MotionDraftSnapshot): Promise<boolean> {
   try {
     const db = await openDraftDb();
-    if (db) {
-      await new Promise<void>((resolve) => {
-        try {
-          const tx = db.transaction(STORE_NAME, 'readwrite');
-          tx.objectStore(STORE_NAME).put(draft, DRAFT_KEY);
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        } catch {
-          resolve();
-        }
-      });
-      db.close();
-      return;
-    }
+    if (!db) return false;
+    const ok = await new Promise<boolean>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(draft, DRAFT_KEY);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+    db.close();
+    return ok;
   } catch {
-    // Fallback below
+    return false;
+  }
+}
+
+export async function saveDraftWithFallback(
+  draft: MotionDraftSnapshot,
+  idbWriter: (d: MotionDraftSnapshot) => Promise<boolean>,
+  localWriter: (json: string) => void
+): Promise<'idb' | 'localStorage' | 'none'> {
+  try {
+    const idbOk = await idbWriter(draft);
+    if (idbOk) return 'idb';
+  } catch {
+    // Fall through to localWriter
   }
 
   try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(LS_FALLBACK_KEY, serializeDraftSnapshot(draft));
-    }
+    localWriter(serializeDraftSnapshot(draft));
+    return 'localStorage';
   } catch {
-    // Ignore storage quota errors
+    return 'none';
   }
+}
+
+export async function saveMotionDraft(draft: MotionDraftSnapshot): Promise<void> {
+  await saveDraftWithFallback(
+    draft,
+    writeDraftToIdb,
+    (json) => {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LS_FALLBACK_KEY, json);
+      }
+    }
+  );
 }
 
 export async function loadMotionDraft(): Promise<MotionDraftSnapshot | null> {
@@ -118,7 +143,21 @@ export async function loadMotionDraft(): Promise<MotionDraftSnapshot | null> {
           const req = tx.objectStore(STORE_NAME).get(DRAFT_KEY);
           req.onsuccess = () => {
             const val = req.result;
-            resolve(val && val.version === 1 && Array.isArray(val.slides) ? val : null);
+            const valid =
+              val &&
+              typeof val === 'object' &&
+              val.version === 1 &&
+              val.settings &&
+              typeof val.settings === 'object' &&
+              Array.isArray(val.slides);
+            resolve(
+              valid
+                ? {
+                    ...val,
+                    slides: val.slides.filter((s: unknown) => Boolean(s && typeof s === 'object')),
+                  }
+                : null
+            );
           };
           req.onerror = () => resolve(null);
         } catch {

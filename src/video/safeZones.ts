@@ -70,3 +70,19 @@ export function isCaptionInUnsafeZone(
   }
   return false;
 }
+
+/**
+ * Returns aspect-matched container Tailwind classes so the preview canvas and
+ * preview-only safe-zone overlay share the exact same aspect box without stretching.
+ */
+export function getPreviewContainerClasses(aspectRatio: VideoAspectRatio): string {
+  switch (aspectRatio) {
+    case '16:9':
+      return 'w-full aspect-video max-h-full';
+    case '1:1':
+      return 'h-full aspect-square max-w-full';
+    case '9:16':
+    default:
+      return 'h-full aspect-[9/16] max-w-full';
+  }
+}

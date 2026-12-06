@@ -871,6 +871,79 @@ async function main() {
     details: guidanceDetails,
   });
 
+  // Test 38: Whole-Branch Review Fix Pass (Suspended Auth Guard, IDB->LS Fallback, Blob GC & SafeZone Aspect Box)
+  let reviewFixPassed = false;
+  let reviewFixDetails = 'Failed';
+  try {
+    const viewRouter = await import('../src/lib/viewRouter');
+    const draftStorage = await import('../src/video/draftStorage');
+    const safeZones = await import('../src/video/safeZones');
+    const timelineUtils = await import('../src/video/timelineUtils');
+
+    const resolveAuthorizedView = (viewRouter as any).resolveAuthorizedView;
+    const saveDraftWithFallback = (draftStorage as any).saveDraftWithFallback;
+    const getPreviewContainerClasses = (safeZones as any).getPreviewContainerClasses;
+    const collectUnusedBlobUrls = (timelineUtils as any).collectUnusedBlobUrls;
+
+    let fallbackJson = '';
+    await saveDraftWithFallback?.(
+      {
+        version: 1,
+        savedAt: Date.now(),
+        settings: {
+          aspectRatio: '9:16',
+          resolution: '1080p',
+          fps: 30,
+          durationPerSlide: 3,
+          motionDefault: 'push_in',
+          transition: 'fade',
+          transitionDuration: 0.5,
+          easing: 'ease-in-out',
+          fitMode: 'cover',
+        },
+        slides: [],
+      },
+      async () => false,
+      (json: string) => {
+        fallbackJson = json;
+      }
+    );
+
+    const invalidSettingsParsed = draftStorage.parseDraftSnapshot('{"version":1,"settings":"bad","slides":[]}');
+    const unusedBlobs = collectUnusedBlobUrls?.(
+      ['blob:a', 'blob:b', 'https://example.com/ignored'],
+      ['blob:a']
+    );
+    const wideClasses = getPreviewContainerClasses?.('16:9');
+    const tallClasses = getPreviewContainerClasses?.('9:16');
+
+    reviewFixPassed =
+      typeof resolveAuthorizedView === 'function' &&
+      resolveAuthorizedView('video', true) === 'home' &&
+      resolveAuthorizedView('slicer', false) === 'slicer' &&
+      Boolean(fallbackJson) &&
+      invalidSettingsParsed === null &&
+      Array.isArray(unusedBlobs) &&
+      unusedBlobs.length === 1 &&
+      unusedBlobs[0] === 'blob:b' &&
+      typeof wideClasses === 'string' &&
+      wideClasses.includes('aspect-video') &&
+      typeof tallClasses === 'string' &&
+      tallClasses.includes('aspect-[9/16]');
+
+    reviewFixDetails = `authGuard=${resolveAuthorizedView?.('video', true)}, fallbackWritten=${Boolean(fallbackJson)}, unused=[${unusedBlobs?.join(',') ?? ''}]`;
+  } catch (e: any) {
+    reviewFixDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Review Fix Pass: Auth Guard, IDB Fallback, Blob GC & SafeZone Aspect',
+    category: 'Security',
+    passed: reviewFixPassed,
+    durationMs: 1,
+    details: reviewFixDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {
