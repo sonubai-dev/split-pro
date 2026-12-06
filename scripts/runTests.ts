@@ -515,6 +515,32 @@ async function main() {
     details: handoffDetails,
   });
 
+  // Test 30: Zero-Friction Demo Storyboard Specs & SVG Blob Converter
+  let demoPassed = false;
+  let demoDetails = 'Failed';
+  try {
+    const { getDemoMotionStoryboardSpecs, svgDataUrlToBlob } = await import('../src/video/demoStoryboard');
+    const specs = getDemoMotionStoryboardSpecs();
+    const firstBlob = specs[0] ? svgDataUrlToBlob(specs[0].srcUrl) : null;
+    demoPassed =
+      specs.length === 3 &&
+      specs.every((s) => s.srcUrl.startsWith('data:image/svg+xml') && s.width > 0 && s.height > 0 && Boolean(s.captionText)) &&
+      firstBlob !== null &&
+      firstBlob.type === 'image/svg+xml' &&
+      firstBlob.size > 200;
+    demoDetails = `slides=${specs.length}, blobSize=${firstBlob?.size ?? 0}`;
+  } catch (e: any) {
+    demoDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Demo Storyboard Offline Specs & SVG Blob Builder',
+    category: 'Video',
+    passed: demoPassed,
+    durationMs: 1,
+    details: demoDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

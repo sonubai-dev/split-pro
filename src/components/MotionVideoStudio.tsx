@@ -47,6 +47,7 @@ import {
 } from '../video/types';
 import { analyzeAudioFileBeats, buildBeatAlignedSlideDurations } from '../video/beatSync';
 import { generateRendyVariations, VIRAL_HOOK_TEMPLATES } from '../video/rendyVariations';
+import { getDemoMotionStoryboardSpecs, svgDataUrlToBlob } from '../video/demoStoryboard';
 import {
   VIDEO_PRESETS,
   getVideoDimensions,
@@ -238,6 +239,45 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
     setSlides((prev) => [...prev, ...newSlides]);
     onToast('Media Added', `Loaded ${newSlides.length} slide(s) into Motion Video Studio.`, 'success');
+  };
+
+  // Load 3-slide offline demo storyboard for zero-friction onboarding
+  const handleLoadDemoStoryboard = () => {
+    const specs = getDemoMotionStoryboardSpecs();
+    const demoSlides: MediaSlide[] = specs.map((spec) => {
+      const blob = svgDataUrlToBlob(spec.srcUrl);
+      const url = URL.createObjectURL(blob);
+      return {
+        id: `${spec.id}-${Date.now()}`,
+        name: spec.name,
+        srcUrl: url,
+        blob,
+        width: spec.width,
+        height: spec.height,
+        motion: spec.motion,
+        visualEffect: spec.visualEffect,
+        captionText: spec.captionText,
+        captionPos: 'bottom',
+        captionSize: 'medium',
+        captionColor: '#ffffff',
+        included: true,
+      };
+    });
+    setSlides(demoSlides);
+    setSelectedSlideIndex(0);
+    setCurrentTimeSec(0);
+    setSettings((prev) => ({
+      ...prev,
+      aspectRatio: '16:9',
+      colorGrade: 'golden_hour',
+      visualEffect: 'sunbeam_sweep',
+      viralHook: {
+        text: 'Watch how 1 storyboard becomes 6 Reels',
+        animation: 'glass_pill',
+        position: 'top',
+      },
+    }));
+    onToast('Demo Storyboard Ready', '3 slides loaded! Press Play or click Auto-Build 6 Reels.', 'success');
   };
 
   // Import split panels from Storyboard Slicer if available
@@ -664,16 +704,31 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             />
 
             {slides.length === 0 && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-400 space-y-3">
-                <Film className="w-10 h-10 opacity-50" />
-                <p className="text-xs">No media loaded yet. Upload images or import sliced panels to preview.</p>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white cursor-pointer"
-                >
-                  Upload Images / Clips
-                </button>
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-3 bg-slate-950/85">
+                <Film className="w-10 h-10 opacity-60 text-[#E05D26]" />
+                <div className="space-y-1 max-w-xs">
+                  <p className="text-xs font-semibold text-white">No media loaded yet</p>
+                  <p className="text-[11px] text-slate-400">
+                    Upload photos, import sliced panels, or test instantly with our 3-slide demo storyboard.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleLoadDemoStoryboard}
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white cursor-pointer flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Load Demo Storyboard (3 Slides)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white cursor-pointer"
+                  >
+                    Upload Images / Clips
+                  </button>
+                </div>
               </div>
             )}
           </div>
