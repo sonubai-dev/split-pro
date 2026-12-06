@@ -68,6 +68,7 @@ interface EditorWorkspaceProps {
   progress: ProcessingProgress;
   setProgress: React.Dispatch<React.SetStateAction<ProcessingProgress>>;
   onBatchExportZip?: () => Promise<void>;
+  onOpenMotionStudio?: (panels: PanelSlice[]) => void;
   agentHighlight?: string | null;
   onRegisterWorkspaceBridge?: (methods: {
     getSlices: () => PanelSlice[];
@@ -116,6 +117,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   progress,
   setProgress,
   onBatchExportZip,
+  onOpenMotionStudio,
   agentHighlight,
   onRegisterWorkspaceBridge,
 }) => {
@@ -255,6 +257,27 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   }, []);
 
   // Single panel download
+  const handleSendToMotionStudio = useCallback(async () => {
+    if (!onOpenMotionStudio) {
+      setIsVideoDrawerOpen(true);
+      return;
+    }
+    let panelsToSend = generatedPanels;
+    if (panelsToSend.length === 0) {
+      try {
+        setIsGenerating(true);
+        panelsToSend = await generatePanelOutputs(image, currentSlices, settings);
+        setGeneratedPanels(panelsToSend);
+      } catch {
+        onToast('Motion Handoff Failed', 'Could not slice panels for Motion Studio.', 'error');
+        return;
+      } finally {
+        setIsGenerating(false);
+      }
+    }
+    onOpenMotionStudio(panelsToSend);
+  }, [onOpenMotionStudio, generatedPanels, image, currentSlices, settings, setIsGenerating, onToast]);
+
   const handleDownloadSingle = useCallback(
     async (panel: PanelSlice) => {
       if (panel.blob) {
@@ -777,16 +800,17 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             </button>
           )}
 
-          {/* Make Video Button next to Export ZIP */}
+          {/* Animate in Motion Studio CTA next to Export ZIP */}
           <button
             type="button"
-            onClick={() => setIsVideoDrawerOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-900/20 transition-all active:scale-95"
-            title="Convert storyboard panels into an animated video"
+            onClick={handleSendToMotionStudio}
+            disabled={isGenerating}
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-900/20 transition-all active:scale-95 disabled:opacity-50"
+            title="Send sliced panels straight into Motion Video Studio"
           >
             <Film className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Make Video</span>
-            <span className="sm:hidden">Video</span>
+            <span className="hidden sm:inline">Animate in Motion Studio</span>
+            <span className="sm:hidden">Animate</span>
           </button>
         </div>
       </div>
@@ -1183,7 +1207,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               onDownloadAll={handleDownloadAll}
               onDownloadZip={handleDownloadZip}
               onDownloadPdf={handleOpenPdfModal}
-              onOpenVideo={() => setIsVideoDrawerOpen(true)}
+              onOpenVideo={handleSendToMotionStudio}
               onReorderPanels={(reordered) => setGeneratedPanels(reordered)}
               onRenamePanel={handleRenamePanel}
               onGenerate={handleGeneratePanels}

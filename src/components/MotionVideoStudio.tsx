@@ -60,6 +60,7 @@ import {
 import { PanelSlice, LoadedImage } from '../types';
 import { formatBytes } from '../lib/imageEngine';
 import { downloadBlob } from '../lib/exportUtils';
+import { inferVideoAspectRatioFromPanels, buildHandoffSlideSpecs } from '../lib/motionHandoff';
 import { Footer } from './Footer';
 
 interface MediaSlide {
@@ -82,6 +83,7 @@ interface MotionVideoStudioProps {
   onBackToDashboard: () => void;
   onNavigate: (view: 'home' | 'slicer' | 'video') => void;
   existingPanels?: PanelSlice[];
+  handoffNonce?: number;
   initialVideoUrl?: string | null;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onOpenAdminPanel?: () => void;
@@ -92,6 +94,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   onBackToDashboard,
   onNavigate,
   existingPanels = [],
+  handoffNonce = 0,
   initialVideoUrl,
   onToast,
   onOpenAdminPanel,
@@ -111,18 +114,14 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   }, [initialVideoUrl, onToast]);
   const abortControllerRef = useRef<AbortController | null>(null);
 
+  const loadedHandoffNonceRef = useRef<number>(0);
+
   // Slides state
   const [slides, setSlides] = useState<MediaSlide[]>(() => {
     if (existingPanels && existingPanels.length > 0) {
-      return existingPanels.map((p, idx) => ({
-        id: p.id,
-        name: p.customName || p.filename || `Panel ${idx + 1}`,
-        srcUrl: p.blob ? URL.createObjectURL(p.blob) : '',
-        blob: p.blob,
-        width: p.outputWidth || 1920,
-        height: p.outputHeight || 1080,
-        motion: 'zoom_in',
-        included: true,
+      return buildHandoffSlideSpecs(existingPanels).map((spec) => ({
+        ...spec,
+        srcUrl: spec.blob ? URL.createObjectURL(spec.blob) : '',
       }));
     }
     return [];
@@ -132,8 +131,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   const [selectedSlideIndex, setSelectedSlideIndex] = useState<number>(0);
 
   // Video settings state
-  const [settings, setSettings] = useState<VideoSettings>({
-    aspectRatio: '9:16',
+  const [settings, setSettings] = useState<VideoSettings>(() => ({
+    aspectRatio: inferVideoAspectRatioFromPanels(existingPanels),
     resolution: '1080p',
     fps: 30,
     durationPerSlide: 3,
@@ -143,7 +142,26 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     easing: 'ease-in-out',
     fitMode: 'cover',
     slides: [],
-  });
+  }));
+
+  useEffect(() => {
+    if (handoffNonce > 0 && handoffNonce !== loadedHandoffNonceRef.current && existingPanels.length > 0) {
+      loadedHandoffNonceRef.current = handoffNonce;
+      const imported = buildHandoffSlideSpecs(existingPanels).map((spec) => ({
+        ...spec,
+        srcUrl: spec.blob ? URL.createObjectURL(spec.blob) : '',
+      }));
+      const inferredAspect = inferVideoAspectRatioFromPanels(existingPanels);
+      setSlides(imported);
+      setSelectedSlideIndex(0);
+      setSettings((prev) => ({ ...prev, aspectRatio: inferredAspect }));
+      onToast(
+        'Sliced Panels Loaded',
+        `Loaded ${imported.length} sliced panel(s) with ${inferredAspect} framing.`,
+        'success'
+      );
+    }
+  }, [handoffNonce, existingPanels, onToast]);
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -229,18 +247,13 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
       return;
     }
 
-    const imported: MediaSlide[] = existingPanels.map((p, idx) => ({
-      id: p.id,
-      name: p.customName || p.filename || `Panel ${idx + 1}`,
-      srcUrl: p.blob ? URL.createObjectURL(p.blob) : '',
-      blob: p.blob,
-      width: p.outputWidth || 1920,
-      height: p.outputHeight || 1080,
-      motion: 'zoom_in',
-      included: true,
+    const imported: MediaSlide[] = buildHandoffSlideSpecs(existingPanels).map((spec) => ({
+      ...spec,
+      srcUrl: spec.blob ? URL.createObjectURL(spec.blob) : '',
     }));
 
     setSlides(imported);
+    setSettings((prev) => ({ ...prev, aspectRatio: inferVideoAspectRatioFromPanels(existingPanels) }));
     onToast('Panels Imported', `Imported ${imported.length} sliced storyboard panels.`, 'success');
   };
 

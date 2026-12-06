@@ -477,6 +477,44 @@ async function main() {
     details: routerDetails,
   });
 
+  // Test 29: 1-Click Slicer-to-Motion Handoff Helper
+  let handoffPassed = false;
+  let handoffDetails = 'Failed';
+  try {
+    const { inferVideoAspectRatioFromPanels, buildHandoffSlideSpecs } = await import('../src/lib/motionHandoff');
+    const portraitRatio = inferVideoAspectRatioFromPanels([
+      { outputWidth: 1080, outputHeight: 1350 },
+      { outputWidth: 1080, outputHeight: 1350 },
+    ]);
+    const wideRatio = inferVideoAspectRatioFromPanels([{ outputWidth: 1920, outputHeight: 1080 }]);
+    const squareRatio = inferVideoAspectRatioFromPanels([{ outputWidth: 1080, outputHeight: 1080 }]);
+    const emptyRatio = inferVideoAspectRatioFromPanels([]);
+    const specs = buildHandoffSlideSpecs([
+      { id: 'p1', index: 1, originalIndex: 1, row: 0, col: 0, sourceX: 0, sourceY: 0, sourceWidth: 1080, sourceHeight: 1350, outputWidth: 1080, outputHeight: 1350, filename: 'slide_1.png', format: 'png' },
+      { id: 'p2', index: 2, originalIndex: 2, row: 0, col: 1, sourceX: 1080, sourceY: 0, sourceWidth: 1080, sourceHeight: 1350, outputWidth: 1080, outputHeight: 1350, filename: 'slide_2.png', format: 'png' },
+    ]);
+    handoffPassed =
+      portraitRatio === '9:16' &&
+      wideRatio === '16:9' &&
+      squareRatio === '1:1' &&
+      emptyRatio === '9:16' &&
+      specs.length === 2 &&
+      specs[0].id === 'p1' &&
+      specs[0].motion === 'push_in' &&
+      specs[1].motion === 'slide_right';
+    handoffDetails = `portrait=${portraitRatio}, wide=${wideRatio}, square=${squareRatio}, slides=${specs.length}`;
+  } catch (e: any) {
+    handoffDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: '1-Click Slicer-to-Motion Studio Handoff Aspect & Slide Inference',
+    category: 'Video',
+    passed: handoffPassed,
+    durationMs: 1,
+    details: handoffDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

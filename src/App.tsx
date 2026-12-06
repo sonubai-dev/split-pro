@@ -46,7 +46,7 @@ import { useImageLoader } from './hooks/useImageLoader';
 import { useEditorHistory, DEFAULT_SETTINGS } from './hooks/useEditorHistory';
 import { useToast } from './hooks/useToast';
 import { useRecentExports, RecentExport } from './hooks/useRecentExports';
-import { ProcessingProgress, BatchImageResult } from './types';
+import { PanelSlice, ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
 import { createAndDownloadBatchZip } from './lib/exportUtils';
 import { incrementUserExportCount, saveExportMetadata } from './lib/firebase';
@@ -139,6 +139,9 @@ export default function App() {
     [userProfile, addToast]
   );
 
+  const [motionHandoffPanels, setMotionHandoffPanels] = useState<PanelSlice[]>([]);
+  const [motionHandoffNonce, setMotionHandoffNonce] = useState<number>(0);
+
   const navigateToView = useCallback(
     (target: AppView, intentData?: Omit<PendingStudioIntent, 'view'>) => {
       if ((target === 'slicer' || target === 'video') && !requireAuth(target, intentData)) {
@@ -157,6 +160,17 @@ export default function App() {
       return true;
     },
     [requireAuth, currentView]
+  );
+
+  const handleOpenMotionStudioWithPanels = useCallback(
+    (panels: PanelSlice[]) => {
+      if (panels.length > 0) {
+        setMotionHandoffPanels(panels);
+        setMotionHandoffNonce((n) => n + 1);
+      }
+      navigateToView('video');
+    },
+    [navigateToView]
   );
 
   useEffect(() => {
@@ -738,7 +752,8 @@ export default function App() {
             <MotionVideoStudio
               onBackToDashboard={() => navigateToView('home')}
               onNavigate={(v) => navigateToView(v)}
-              existingPanels={workspaceBridgeRef.current?.getPanels?.() || []}
+              existingPanels={motionHandoffPanels}
+              handoffNonce={motionHandoffNonce}
               initialVideoUrl={null}
               onToast={addToast}
               onOpenAdminPanel={() => setIsAdminModalOpen(true)}
@@ -805,6 +820,7 @@ export default function App() {
                 progress={progress}
                 setProgress={setProgress}
                 onBatchExportZip={handleBatchExportZip}
+                onOpenMotionStudio={handleOpenMotionStudioWithPanels}
                 agentHighlight={agentHighlight}
                 onRegisterWorkspaceBridge={(methods) => {
                   workspaceBridgeRef.current = methods;

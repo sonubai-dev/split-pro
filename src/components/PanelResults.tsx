@@ -183,10 +183,10 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                 type="button"
                 onClick={onOpenVideo}
                 className="flex items-center justify-center gap-1 py-2 px-1.5 rounded text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all active:scale-[0.98]"
-                title="Convert storyboard panels into an animated video"
+                title="Animate sliced panels directly in Motion Video Studio"
               >
                 <Film className="w-3.5 h-3.5" />
-                <span>Video</span>
+                <span>Animate</span>
               </button>
             )}
 
