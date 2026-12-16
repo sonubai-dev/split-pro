@@ -4,8 +4,17 @@ import { AppHeader } from './components/AppHeader';
 import { LandingPage } from './components/LandingPage';
 import { ToastContainer } from './components/ToastContainer';
 import { PwaUpdateToast } from './components/PwaUpdateToast';
+import { useAuth } from './hooks/useAuth';
+import { useImageLoader } from './hooks/useImageLoader';
+import { useEditorHistory, DEFAULT_SETTINGS } from './hooks/useEditorHistory';
+import { useToast } from './hooks/useToast';
+import { useRecentExports, RecentExport } from './hooks/useRecentExports';
+import { PanelSlice, ProcessingProgress, BatchImageResult } from './types';
+import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
+import { createAndDownloadBatchZip } from './lib/exportUtils';
+import { AppView, parseViewFromHash, viewToHash } from './lib/viewRouter';
 
-// Lazy-loaded Views and Modals to reduce initial bundle from 2.2MB to < 180kB
+// Lazy-loaded Views and Modals
 const MotionVideoStudio = lazy(() =>
   import('./components/MotionVideoStudio').then((m) => ({ default: m.MotionVideoStudio }))
 );
@@ -24,42 +33,18 @@ const KeyboardShortcutsModal = lazy(() =>
 const RecentExportsDrawer = lazy(() =>
   import('./components/RecentExportsDrawer').then((m) => ({ default: m.RecentExportsDrawer }))
 );
-const AgentDrawer = lazy(() => import('./components/AgentDrawer').then((m) => ({ default: m.AgentDrawer })));
-const AgentExportModal = lazy(() =>
-  import('./components/AgentExportModal').then((m) => ({ default: m.AgentExportModal }))
-);
-const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
-const AdminPanelModal = lazy(() =>
-  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-[#FAFAFA] dark:bg-[#0A0A0A]">
     <div className="flex flex-col items-center gap-3">
-      <div className="w-8 h-8 border-2 border-[#0284C7] border-t-transparent rounded-full animate-spin"></div>
+      <div className="w-8 h-8 border-2 border-[#0284C7] border-t-transparent rounded-full animate-spin" />
       <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Loading Studio View...</span>
     </div>
   </div>
 );
-import { useAuth } from './hooks/useAuth';
-import { useImageLoader } from './hooks/useImageLoader';
-import { useEditorHistory, DEFAULT_SETTINGS } from './hooks/useEditorHistory';
-import { useToast } from './hooks/useToast';
-import { useRecentExports, RecentExport } from './hooks/useRecentExports';
-import { PanelSlice, ProcessingProgress, BatchImageResult } from './types';
-import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
-import { createAndDownloadBatchZip } from './lib/exportUtils';
-import { incrementUserExportCount, saveExportMetadata } from './lib/firebase';
-import { AppView, parseViewFromHash, resolveAuthorizedView, viewToHash } from './lib/viewRouter';
-import { generativeQueue } from './services/queueEngine';
-import {
-  connectAgentBridge,
-  disconnectAgentBridge,
-  initializeWebMcpTools,
-  setPendingExport,
-  subscribeAgentState,
-} from './agent/tools';
-import { PendingExportRequest } from './agent/types';
 
 export default function App() {
   // Theme management with localStorage persistence (defaults to light mode)
@@ -68,7 +53,6 @@ export default function App() {
     return saved === 'dark' ? 'dark' : 'light';
   });
 
-  // Keep dark class synced on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -81,10 +65,9 @@ export default function App() {
 
   const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
 
-  // Toast system
   const { toasts, addToast, removeToast } = useToast();
 
-  // Auth state & Firebase integration
+  // Optional Firebase Authentication (no database, 100% free studio access forever)
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const {
     user,
@@ -96,71 +79,29 @@ export default function App() {
     logOut,
   } = useAuth();
 
-  // Keep generative queue synced with authenticated user's Firestore wallet
-  useEffect(() => {
-    generativeQueue.setUserId(user?.uid ?? null);
-  }, [user?.uid]);
-
-  // Studio Auth Gate & Intent Preservation state
-  interface PendingStudioIntent {
-    view: 'slicer' | 'video';
-    file?: File;
-    files?: File[];
-    sampleUrl?: string;
-    sampleName?: string;
-  }
-  const [pendingIntent, setPendingIntent] = useState<PendingStudioIntent | null>(null);
-  const [authGatePrompt, setAuthGatePrompt] = useState<string | null>(null);
-
-  // Modal states
+  // Modal & local exports state
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isRecentExportsOpen, setIsRecentExportsOpen] = useState(false);
-  const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const { recentExports, addRecentExport, clearRecentExports } = useRecentExports();
-  
+
   // View routing synced with URL hash: 'home' | 'slicer' | 'video'
   const [currentView, setCurrentView] = useState<AppView>(() =>
     typeof window !== 'undefined' ? parseViewFromHash(window.location.hash) : 'home'
   );
 
-  // Studio access check (Firebase auth popup gate disabled for open studio testing)
-  const requireAuth = useCallback(
-    (_targetView: 'slicer' | 'video', _intentData?: Omit<PendingStudioIntent, 'view'>): boolean => {
-      if (userProfile?.status === 'suspended') {
-        addToast(
-          'Account Suspended',
-          'Your account has been suspended by an administrator. Studio access and exports are restricted.',
-          'error'
-        );
-        return false;
-      }
-      return true;
-    },
-    [userProfile, addToast]
-  );
-
   const [motionHandoffPanels, setMotionHandoffPanels] = useState<PanelSlice[]>([]);
   const [motionHandoffNonce, setMotionHandoffNonce] = useState<number>(0);
 
-  const navigateToView = useCallback(
-    (target: AppView, intentData?: Omit<PendingStudioIntent, 'view'>) => {
-      if ((target === 'slicer' || target === 'video') && !requireAuth(target, intentData)) {
-        if (typeof window !== 'undefined' && parseViewFromHash(window.location.hash) !== currentView) {
-          window.location.hash = viewToHash(currentView);
-        }
-        return false;
+  const navigateToView = useCallback((target: AppView) => {
+    setCurrentView(target);
+    if (typeof window !== 'undefined') {
+      const nextHash = viewToHash(target);
+      if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash;
       }
-      setCurrentView(target);
-      if (typeof window !== 'undefined') {
-        const nextHash = viewToHash(target);
-        if (window.location.hash !== nextHash) {
-          window.location.hash = nextHash;
-        }
-      }
-      return true;
-    },
-    [requireAuth, currentView]
-  );
+    }
+    return true;
+  }, []);
 
   const handleOpenMotionStudioWithPanels = useCallback(
     (panels: PanelSlice[]) => {
@@ -174,50 +115,13 @@ export default function App() {
   );
 
   useEffect(() => {
-    const isSuspended = userProfile?.status === 'suspended';
-    if (isSuspended && resolveAuthorizedView(currentView, true) !== currentView) {
-      setCurrentView('home');
-      if (typeof window !== 'undefined') {
-        window.location.hash = viewToHash('home');
-      }
-      addToast(
-        'Account Suspended',
-        'Your account has been suspended by an administrator. Studio access and exports are restricted.',
-        'error'
-      );
-    }
-  }, [userProfile?.status, currentView, addToast]);
-
-  useEffect(() => {
     if (typeof window === 'undefined') return;
     const onHashChange = () => {
-      const next = parseViewFromHash(window.location.hash);
-      if (next === 'slicer' || next === 'video') {
-        if (!requireAuth(next)) {
-          const fallback = resolveAuthorizedView(currentView, userProfile?.status === 'suspended');
-          setCurrentView(fallback);
-          window.location.hash = viewToHash(fallback);
-          return;
-        }
-      }
-      setCurrentView(next);
+      setCurrentView(parseViewFromHash(window.location.hash));
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [requireAuth, currentView, userProfile?.status]);
-  
-  // Agent Access layer state
-  const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
-  const [isAgentPaused, setIsAgentPaused] = useState(false);
-  const [pendingAgentExport, setPendingAgentExport] = useState<PendingExportRequest | null>(null);
-  const [agentHighlight, setAgentHighlight] = useState<string | null>(null);
-  const workspaceBridgeRef = useRef<{
-    getSlices: () => any[];
-    getPanels: () => any[];
-    reorderPanels: (newOrder: number[]) => void;
-    renamePanel: (index: number, newName: string) => void;
-    downloadZip: () => Promise<void>;
-  } | null>(null);
+  }, []);
 
   const [progress, setProgress] = useState<ProcessingProgress>({
     active: false,
@@ -239,13 +143,12 @@ export default function App() {
     canRedo,
   } = useEditorHistory(DEFAULT_SETTINGS);
 
-  // Image loading hook with automatic 4K Ultra-HD Enhancement activation
+  // Image loading hook
   const {
     image,
     images,
     activeImageIndex,
     setActiveImageIndex,
-    isLoading,
     error,
     isLargeImageWarning,
     pendingDimensions,
@@ -258,7 +161,6 @@ export default function App() {
     clearImage,
     setError,
   } = useImageLoader((loaded, totalCount) => {
-    // Automatically configure 8K Ultra-HD Crystal Clear Quality Enhancement on upload
     updateSettings({
       enhanceTo8K: true,
       enhanceTo4K: false,
@@ -273,63 +175,28 @@ export default function App() {
       quality: 100,
       outputFormat: 'png',
     });
-    const batchSummary = (totalCount && totalCount > 1)
-      ? `Batch of ${totalCount} images loaded!`
-      : `${loaded.name} (${loaded.width} × ${loaded.height} px)`;
+    const batchSummary =
+      totalCount && totalCount > 1
+        ? `Batch of ${totalCount} images loaded!`
+        : `${loaded.name} (${loaded.width} × ${loaded.height} px)`;
     addToast(
       '8K Crystal Clear Master Active',
-      `${batchSummary} — Slices will be enhanced up to 8K Ultra-HD (7680px) with Studio 8K razor-sharp clarity and zero blur.`,
+      `${batchSummary} — Slices will be enhanced up to 8K Ultra-HD (7680px) cleanly in your browser.`,
       'success'
     );
   });
 
-  // Show error toast if any occurs during upload
   useEffect(() => {
     if (error) {
       addToast('Upload Failed', error, 'error');
     }
   }, [error, addToast]);
 
-  // Intent preservation: automatically navigate and resume workflow after login
-  useEffect(() => {
-    if (user && pendingIntent) {
-      if (userProfile?.status === 'suspended') {
-        addToast('Account Suspended', 'Access is restricted for suspended accounts.', 'error');
-        setPendingIntent(null);
-        setAuthGatePrompt(null);
-        return;
-      }
-
-      if (pendingIntent.files && pendingIntent.files.length > 0) {
-        loadImagesFromFiles(pendingIntent.files);
-      } else if (pendingIntent.file) {
-        loadImageFromFile(pendingIntent.file);
-      } else if (pendingIntent.sampleUrl) {
-        loadImageFromUrl(pendingIntent.sampleUrl, pendingIntent.sampleName || 'sample.jpg');
-      }
-
-      navigateToView(pendingIntent.view);
-      setPendingIntent(null);
-      setAuthGatePrompt(null);
-      addToast('Welcome to Vistaro Studio', 'Your session is authenticated and workspace is ready.', 'success');
-    }
-  }, [user, userProfile, pendingIntent, loadImagesFromFiles, loadImageFromFile, loadImageFromUrl, addToast, navigateToView]);
-
-  // Central export completion handler: updates local history, increments Firestore customer metrics, and logs export metadata
   const handleExportSuccess = useCallback(
     (info: Omit<RecentExport, 'id' | 'timestamp'>) => {
       addRecentExport(info);
-      if (user?.uid) {
-        incrementUserExportCount(user.uid);
-        saveExportMetadata(user.uid, {
-          filename: info.filename,
-          sliceCount: info.count,
-          format: info.mode === 'video' ? 'mp4' : (settings.outputFormat || 'png'),
-          resolution: info.resolution || '8k',
-        });
-      }
     },
-    [user, addRecentExport, settings.outputFormat]
+    [addRecentExport]
   );
 
   // Global Clipboard paste handler
@@ -351,7 +218,6 @@ export default function App() {
     return () => window.removeEventListener('paste', handlePaste);
   }, [loadImagesFromFiles, addToast]);
 
-  // Hidden file input for header "New Image" trigger or keyboard shortcuts
   const hiddenFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleTriggerUpload = () => {
@@ -365,35 +231,11 @@ export default function App() {
     }
   };
 
-  const handlePasteRequested = async () => {
-    try {
-      if (navigator.clipboard?.read) {
-        const items = await navigator.clipboard.read();
-        for (const item of items) {
-          const imageType = item.types.find((t) => t.startsWith('image/'));
-          if (imageType) {
-            const blob = await item.getType(imageType);
-            const file = new File([blob], 'pasted_image.png', { type: imageType });
-            loadImageFromFile(file);
-            addToast('Pasted from Clipboard', 'Image loaded successfully.', 'success');
-            return;
-          }
-        }
-        addToast('No Image Found', 'No image data detected in your clipboard.', 'warning');
-      } else {
-        addToast('Use Shortcut', 'Press Ctrl+V / Cmd+V to paste your image.', 'info');
-      }
-    } catch (e) {
-      addToast('Paste Shortcut', 'Press Ctrl+V or Cmd+V anywhere to paste.', 'info');
-    }
-  };
-
-  // State & handler for batch exporting all slices of all loaded images into a single ZIP archive
   const [isExporting, setIsExporting] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const handleBatchExportZip = useCallback(async () => {
-    const listToProcess = images && images.length > 0 ? images : (image ? [image] : []);
+    const listToProcess = images && images.length > 0 ? images : image ? [image] : [];
     if (listToProcess.length === 0) return;
 
     const controller = new AbortController();
@@ -448,7 +290,6 @@ export default function App() {
         });
       }
 
-      // Final ZIP packaging into a single unified archive
       setProgress({
         active: true,
         current: totalImages,
@@ -481,12 +322,15 @@ export default function App() {
         count: totalSlices,
         resolution: resLabel,
         mode: settings.splitMode,
-        slices: batchOutputs.flatMap((b) => b.panels).slice(0, 9).map((p) => ({
-          index: p.index,
-          name: p.filename,
-          width: p.outputWidth,
-          height: p.outputHeight,
-        })),
+        slices: batchOutputs
+          .flatMap((b) => b.panels)
+          .slice(0, 9)
+          .map((p) => ({
+            index: p.index,
+            name: p.filename,
+            width: p.outputWidth,
+            height: p.outputHeight,
+          })),
       });
     } catch (err: any) {
       setIsExporting(false);
@@ -497,204 +341,10 @@ export default function App() {
         addToast('Export Cancelled', 'Batch processing was cancelled.', 'info');
       }
     }
-  }, [images, image, settings, setProgress, addToast]);
-
-  // Initialize WebMCP tools and listen for agent state changes
-  useEffect(() => {
-    initializeWebMcpTools();
-    const unsubscribe = subscribeAgentState((agState) => {
-      setIsAgentPaused(agState.isPaused);
-      setPendingAgentExport(agState.pendingExportRequest);
-    });
-    return unsubscribe;
-  }, []);
-
-  // Connect active React application state to the agent bridge
-  useEffect(() => {
-    connectAgentBridge({
-      loadImageFromUrl: async (url: string) => {
-        const cleanName = url.split('/').pop()?.split('?')[0] || 'remote_image.png';
-        await loadImageFromUrl(url, cleanName);
-      },
-      loadImageFromClipboard: async () => {
-        await handlePasteRequested();
-      },
-      triggerFilePicker: () => {
-        handleTriggerUpload();
-      },
-      getImageInfo: () => {
-        if (!image) return null;
-        return {
-          name: image.name,
-          width: image.width,
-          height: image.height,
-          size: image.size,
-          type: image.type || 'image/png',
-          aspectRatio: (image.width / image.height).toFixed(3),
-        };
-      },
-      getSettings: () => settings,
-      updateSettings: (updater: any) => {
-        updateSettings(updater, true);
-      },
-      undo: () => {
-        if (canUndo) undo();
-      },
-      redo: () => {
-        if (canRedo) redo();
-      },
-      reset: () => {
-        resetSettings();
-      },
-      getSlices: () => {
-        if (workspaceBridgeRef.current?.getSlices) {
-          return workspaceBridgeRef.current.getSlices();
-        }
-        if (image) {
-          return calculateSlices(image.width, image.height, settings);
-        }
-        return [];
-      },
-      getGeneratedPanels: () => {
-        return workspaceBridgeRef.current?.getPanels() || [];
-      },
-      reorderPanels: (newOrder: number[]) => {
-        workspaceBridgeRef.current?.reorderPanels(newOrder);
-      },
-      renamePanel: (index: number, newName: string) => {
-        workspaceBridgeRef.current?.renamePanel(index, newName);
-      },
-      triggerExportZip: async () => {
-        if (workspaceBridgeRef.current?.downloadZip) {
-          await workspaceBridgeRef.current.downloadZip();
-        } else {
-          await handleBatchExportZip();
-        }
-      },
-      captureCanvasPreview: async () => {
-        if (!image?.url) return null;
-        try {
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          await new Promise<void>((resolve, reject) => {
-            img.onload = () => resolve();
-            img.onerror = () => reject(new Error('Image load failed'));
-            img.src = image.url;
-          });
-          const maxDim = 800;
-          const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-          const w = Math.round(img.naturalWidth * scale);
-          const h = Math.round(img.naturalHeight * scale);
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return null;
-          ctx.drawImage(img, 0, 0, w, h);
-          const slices = calculateSlices(image.width, image.height, settings);
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([6, 6]);
-          for (const slice of slices) {
-            ctx.strokeRect(
-              slice.sourceX * scale,
-              slice.sourceY * scale,
-              slice.sourceWidth * scale,
-              slice.sourceHeight * scale
-            );
-          }
-          return canvas.toDataURL('image/jpeg', 0.82);
-        } catch (err) {
-          console.warn('[Vistaro Agent] captureCanvasPreview error:', err);
-          return null;
-        }
-      },
-      openVideoDrawer: () => {
-        workspaceBridgeRef.current?.openVideoDrawer?.();
-      },
-      closeVideoDrawer: () => {
-        workspaceBridgeRef.current?.closeVideoDrawer?.();
-      },
-      getVideoSettings: () => {
-        return workspaceBridgeRef.current?.getVideoSettings?.();
-      },
-      updateVideoSettings: (updates) => {
-        workspaceBridgeRef.current?.updateVideoSettings?.(updates);
-      },
-      applyVideoPreset: (presetName) => {
-        workspaceBridgeRef.current?.applyVideoPreset?.(presetName);
-      },
-      setSlideMotion: (args) => {
-        workspaceBridgeRef.current?.setSlideMotion?.(args);
-      },
-      setSlideCaption: (args) => {
-        workspaceBridgeRef.current?.setSlideCaption?.(args);
-      },
-      previewVideo: (args) => {
-        workspaceBridgeRef.current?.previewVideo?.(args);
-      },
-      triggerRenderVideo: async () => {
-        if (workspaceBridgeRef.current?.triggerRenderVideo) {
-          await workspaceBridgeRef.current.triggerRenderVideo();
-        }
-      },
-      cancelRenderVideo: () => {
-        workspaceBridgeRef.current?.cancelRenderVideo?.();
-      },
-      isRenderingVideo: () => {
-        return Boolean(workspaceBridgeRef.current?.isRenderingVideo?.());
-      },
-      showToast: (title, desc, type) => {
-        addToast(title, desc, type);
-      },
-      setHighlight: (target: string | null) => {
-        setAgentHighlight(target);
-      },
-    });
-
-    return () => {
-      disconnectAgentBridge();
-    };
-  }, [
-    image,
-    settings,
-    canUndo,
-    canRedo,
-    undo,
-    redo,
-    resetSettings,
-    updateSettings,
-    loadImageFromUrl,
-    handleBatchExportZip,
-    addToast,
-  ]);
-
-  const handleAllowAgentExport = async () => {
-    const isVideo = pendingAgentExport?.type === 'video';
-    setPendingAgentExport(null);
-    setPendingExport(null);
-    if (isVideo) {
-      if (workspaceBridgeRef.current?.triggerRenderVideo) {
-        await workspaceBridgeRef.current.triggerRenderVideo();
-      }
-    } else {
-      if (workspaceBridgeRef.current?.downloadZip) {
-        await workspaceBridgeRef.current.downloadZip();
-      } else {
-        await handleBatchExportZip();
-      }
-    }
-  };
-
-  const handleDeclineAgentExport = () => {
-    setPendingAgentExport(null);
-    setPendingExport(null);
-    addToast('Export Cancelled', 'Human user declined the agent export request.', 'info');
-  };
+  }, [images, image, settings, setProgress, addToast, handleExportSuccess]);
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0A0A0A] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans transition-colors selection:bg-[#0284C7] selection:text-white">
-      {/* Hidden file input for programmatically opening file picker */}
       <input
         ref={hiddenFileInputRef}
         type="file"
@@ -704,40 +354,32 @@ export default function App() {
         onChange={handleFileInputChange}
       />
 
-      {/* Main Header with multi-view navigation & agent access */}
       <AppHeader
         theme={theme}
         toggleTheme={toggleTheme}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
         onOpenRecentExports={() => setIsRecentExportsOpen(true)}
-        onOpenAgent={() => setIsAgentDrawerOpen(true)}
-        isAgentPaused={isAgentPaused}
         hasImage={!!image}
         batchCount={images.length}
-        onNewImage={() => {
-          if (requireAuth('slicer')) handleTriggerUpload();
-        }}
+        onNewImage={handleTriggerUpload}
         onDownloadAllZip={handleBatchExportZip}
         isExporting={isExporting}
         hasPanels={false}
         onGoHome={() => navigateToView('home')}
         currentView={currentView}
         onNavigate={(v) => navigateToView(v)}
-        user={user ? Object.assign(Object.create(Object.getPrototypeOf(user)), user, {
-          role: userProfile?.role,
-          status: userProfile?.status,
-          totalExports: userProfile?.totalExports,
-          isAdmin: userProfile?.isAdmin,
-        }) : null}
-        onOpenAuth={() => {
-          setAuthGatePrompt(null);
-          setIsAuthOpen(true);
-        }}
+        user={
+          user
+            ? Object.assign(Object.create(Object.getPrototypeOf(user)), user, {
+                displayName: userProfile?.displayName || user.displayName,
+                photoURL: userProfile?.photoURL || user.photoURL,
+              })
+            : null
+        }
+        onOpenAuth={() => setIsAuthOpen(true)}
         onSignOut={logOut}
-        onOpenAdminPanel={() => setIsAdminModalOpen(true)}
       />
 
-      {/* Main Content View Routing */}
       <main className="flex-1 flex flex-col">
         <Suspense fallback={<ViewLoadingFallback />}>
           {currentView === 'home' && (
@@ -746,22 +388,18 @@ export default function App() {
               onOpenSlicer={() => navigateToView('slicer')}
               onOpenVideoStudio={() => navigateToView('video')}
               onImageSelected={(file) => {
-                if (navigateToView('slicer', { file })) {
-                  loadImageFromFile(file);
-                }
+                navigateToView('slicer');
+                loadImageFromFile(file);
               }}
               onImagesSelected={(files) => {
-                if (navigateToView('slicer', { files })) {
-                  loadImagesFromFiles(files);
-                }
+                navigateToView('slicer');
+                loadImagesFromFiles(files);
               }}
               onSampleSelected={(url, name) => {
-                if (navigateToView('slicer', { sampleUrl: url, sampleName: name })) {
-                  loadImageFromUrl(url, name || 'sample_image.jpg');
-                }
+                navigateToView('slicer');
+                loadImageFromUrl(url, name || 'sample_image.jpg');
               }}
               onNavigate={(v) => navigateToView(v)}
-              onOpenAdminPanel={() => setIsAdminModalOpen(true)}
             />
           )}
 
@@ -773,13 +411,12 @@ export default function App() {
               handoffNonce={motionHandoffNonce}
               initialVideoUrl={null}
               onToast={addToast}
-              onOpenAdminPanel={() => setIsAdminModalOpen(true)}
               onExportSuccess={handleExportSuccess}
             />
           )}
 
-          {currentView === 'slicer' && (
-            !image ? (
+          {currentView === 'slicer' &&
+            (!image ? (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-xl mx-auto space-y-4">
                 <div className="w-14 h-14 rounded-2xl bg-[#E05D26]/10 text-[#E05D26] flex items-center justify-center mx-auto shadow-sm">
                   <Scissors className="w-7 h-7" />
@@ -795,9 +432,7 @@ export default function App() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      if (requireAuth('slicer')) handleTriggerUpload();
-                    }}
+                    onClick={handleTriggerUpload}
                     className="px-5 py-2.5 text-xs font-semibold rounded-xl text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-md transition-all cursor-pointer flex items-center gap-2"
                   >
                     <PlusCircle className="w-4 h-4" />
@@ -838,17 +473,11 @@ export default function App() {
                 setProgress={setProgress}
                 onBatchExportZip={handleBatchExportZip}
                 onOpenMotionStudio={handleOpenMotionStudioWithPanels}
-                agentHighlight={agentHighlight}
-                onRegisterWorkspaceBridge={(methods) => {
-                  workspaceBridgeRef.current = methods;
-                }}
               />
-            )
-          )}
+            ))}
         </Suspense>
       </main>
 
-      {/* Modals & Overlays (Lazy-loaded with Suspense) */}
       <Suspense fallback={null}>
         <ProcessingModal
           progress={progress}
@@ -874,14 +503,9 @@ export default function App() {
           onClose={() => setIsShortcutsOpen(false)}
         />
 
-        {/* Firebase Authentication Modal */}
         <AuthModal
           isOpen={isAuthOpen}
-          onClose={() => {
-            setIsAuthOpen(false);
-            setAuthGatePrompt(null);
-          }}
-          promptMessage={authGatePrompt}
+          onClose={() => setIsAuthOpen(false)}
           onSignInGoogle={signInWithGoogle}
           onSignInEmail={signInWithEmail}
           onSignUpEmail={signUpWithEmail}
@@ -889,27 +513,6 @@ export default function App() {
           onToast={addToast}
         />
 
-        {/* Super Admin Control Panel Modal */}
-        <AdminPanelModal
-          isOpen={isAdminModalOpen}
-          onClose={() => setIsAdminModalOpen(false)}
-          currentUser={
-            user
-              ? {
-                  ...user,
-                  role: userProfile?.role,
-                  status: userProfile?.status,
-                  totalExports: userProfile?.totalExports,
-                  isAdmin: userProfile?.isAdmin,
-                }
-              : null
-          }
-          onSignInEmail={signInWithEmail}
-          onSignOut={logOut}
-          onToast={addToast}
-        />
-
-        {/* Recent Exports Sidebar/Drawer */}
         <RecentExportsDrawer
           isOpen={isRecentExportsOpen}
           onClose={() => setIsRecentExportsOpen(false)}
@@ -917,22 +520,6 @@ export default function App() {
           onClear={clearRecentExports}
         />
 
-        {/* AI Agent Access Drawer */}
-        <AgentDrawer
-          isOpen={isAgentDrawerOpen}
-          onClose={() => setIsAgentDrawerOpen(false)}
-          onToast={addToast}
-        />
-
-        {/* Agent Export Gesture Confirmation Modal */}
-        <AgentExportModal
-          request={pendingAgentExport}
-          onAllow={handleAllowAgentExport}
-          onDecline={handleDeclineAgentExport}
-          isExporting={isExporting}
-        />
-
-        {/* Global Toast Notifications & PWA Update Notice */}
         <ToastContainer toasts={toasts} onRemove={removeToast} />
         <PwaUpdateToast />
       </Suspense>

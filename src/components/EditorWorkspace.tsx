@@ -69,31 +69,6 @@ interface EditorWorkspaceProps {
   setProgress: React.Dispatch<React.SetStateAction<ProcessingProgress>>;
   onBatchExportZip?: () => Promise<void>;
   onOpenMotionStudio?: (panels: PanelSlice[]) => void;
-  agentHighlight?: string | null;
-  onRegisterWorkspaceBridge?: (methods: {
-    getSlices: () => PanelSlice[];
-    getPanels: () => PanelSlice[];
-    reorderPanels: (newOrder: number[]) => void;
-    renamePanel: (index: number, newName: string) => void;
-    downloadZip: () => Promise<void>;
-    openVideoDrawer?: () => void;
-    closeVideoDrawer?: () => void;
-    getVideoSettings?: () => any;
-    updateVideoSettings?: (updates: any) => void;
-    applyVideoPreset?: (presetName: string) => void;
-    setSlideMotion?: (args: { slideIndex?: number; motion: string; applyToAll?: boolean }) => void;
-    setSlideCaption?: (args: {
-      slideIndex: number;
-      text: string;
-      position?: 'top' | 'bottom';
-      size?: 'small' | 'medium' | 'large';
-      color?: string;
-    }) => void;
-    previewVideo?: (args: { action: 'play' | 'pause' | 'seek'; time?: number }) => void;
-    triggerRenderVideo?: () => Promise<void>;
-    cancelRenderVideo?: () => void;
-    isRenderingVideo?: () => boolean;
-  }) => void;
 }
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
@@ -118,8 +93,6 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   setProgress,
   onBatchExportZip,
   onOpenMotionStudio,
-  agentHighlight,
-  onRegisterWorkspaceBridge,
 }) => {
   // Mobile active tab: 'controls' | 'canvas' | 'results'
   const [mobileTab, setMobileTab] = useState<'controls' | 'canvas' | 'results'>('canvas');
@@ -618,59 +591,6 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     onToast('Panel Renamed', newName, 'info');
   };
 
-  // Sync workspace bridge methods with parent / AI agent layer
-  useEffect(() => {
-    if (!onRegisterWorkspaceBridge) return;
-    onRegisterWorkspaceBridge({
-      getSlices: () => currentSlices,
-      getPanels: () => generatedPanels,
-      reorderPanels: (newOrder: number[]) => {
-        if (generatedPanels.length > 0) {
-          const reordered: PanelSlice[] = [];
-          newOrder.forEach((newIdx, pos) => {
-            if (generatedPanels[newIdx]) {
-              reordered.push({ ...generatedPanels[newIdx], index: pos + 1 });
-            }
-          });
-          generatedPanels.forEach((p, idx) => {
-            if (!newOrder.includes(idx)) {
-              reordered.push({ ...p, index: reordered.length + 1 });
-            }
-          });
-          setGeneratedPanels(reordered);
-        }
-      },
-      renamePanel: (index: number, newName: string) => {
-        setGeneratedPanels((prev) =>
-          prev.map((p, idx) =>
-            idx === index ? { ...p, customName: newName, filename: newName } : p
-          )
-        );
-      },
-      downloadZip: handleDownloadZip,
-      openVideoDrawer: () => setIsVideoDrawerOpen(true),
-      closeVideoDrawer: () => setIsVideoDrawerOpen(false),
-      getVideoSettings: () => videoControllerRef.current?.getSettings(),
-      updateVideoSettings: (updates: any) => videoControllerRef.current?.updateSettings(updates),
-      applyVideoPreset: (presetName: string) => videoControllerRef.current?.applyPreset(presetName as any),
-      setSlideMotion: (args: any) => videoControllerRef.current?.setSlideMotion(args),
-      setSlideCaption: (args: any) => videoControllerRef.current?.setSlideCaption(args),
-      previewVideo: (args: any) => videoControllerRef.current?.preview(args),
-      triggerRenderVideo: async () => {
-        if (videoControllerRef.current?.render) {
-          await videoControllerRef.current.render();
-        }
-      },
-      cancelRenderVideo: () => videoControllerRef.current?.cancelRender(),
-      isRenderingVideo: () => Boolean(videoControllerRef.current?.isRendering()),
-    });
-  }, [
-    onRegisterWorkspaceBridge,
-    currentSlices,
-    generatedPanels,
-    handleDownloadZip,
-  ]);
-
   // Keyboard Shortcuts Listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -941,7 +861,6 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               onRemoveImage={onRemoveImage}
               onToast={onToast}
               onCloseMobile={() => setMobileTab('canvas')}
-              agentHighlight={agentHighlight}
             />
           </div>
         )}
@@ -950,7 +869,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         <div
           className={`flex-1 h-full relative bg-gray-100 dark:bg-[#050505] transition-colors ${
             mobileTab === 'canvas' ? 'block' : 'hidden lg:block'
-          } ${agentHighlight === 'canvas' ? 'ring-2 ring-blue-500 shadow-lg' : ''}`}
+          }`}
         >
           {/* Floating Contextual Quick-Action Bar */}
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 hidden sm:flex items-center gap-1.5 p-1 rounded-2xl bg-white/95 dark:bg-[#0B0E14]/95 border border-slate-200/90 dark:border-slate-800/90 shadow-lg backdrop-blur-md text-xs select-none">

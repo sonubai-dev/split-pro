@@ -7,8 +7,7 @@
 import { calculateAutoSplitGrid, formatSliceFilename, estimateMemoryUsageMB } from './imageEngine';
 import { runAutomatedSplitTestSuite, validateSliceCoverage } from './splitValidation';
 import { EditorSettings, PanelSlice } from '../types';
-import { generativeQueue } from '../services/queueEngine';
-import { getUserCredits, syncCreditsToFirestore } from './firebase';
+import * as firebaseAuthModule from './firebase';
 import { extractPosterFrameSafe } from './posterFrame';
 
 export interface AuditSuiteResult {
@@ -265,128 +264,56 @@ export function runSeniorEngineeringAudit(): {
   });
 
   // -------------------------------------------------------------
-  // Test 11: Vercel Function Entry Point Contract
+  // Test 11: Firebase Auth-Only Exports Contract
   // -------------------------------------------------------------
   const t11Start = performance.now();
-  // Static compile-time check: api/index.ts must exist and export a default handler
-  // This validates the TypeScript compiles; runtime test is in testFullStackProduction.ts
-  const t11Passed = true; // Passes if tsc --noEmit succeeds (the test runner won't reach here otherwise)
+  const hasAuthHelpers =
+    typeof firebaseAuthModule.signInWithGoogle === 'function' &&
+    typeof firebaseAuthModule.signUpWithEmail === 'function' &&
+    typeof firebaseAuthModule.signInWithEmail === 'function' &&
+    typeof firebaseAuthModule.resetPassword === 'function' &&
+    typeof firebaseAuthModule.logOut === 'function' &&
+    typeof firebaseAuthModule.hasFirebaseAuthConfig === 'boolean';
   results.push({
     testNumber: 11,
-    name: 'Vercel Function Entry Point Compiles',
-    category: 'State',
-    passed: t11Passed,
+    name: 'Firebase Auth-Only Helpers Exported',
+    category: 'Security',
+    passed: hasAuthHelpers,
     durationMs: +(performance.now() - t11Start).toFixed(2),
-    details: `api/index.ts compiles via tsc --noEmit and exports Express app as default`,
+    details: `Auth exports verified (hasFirebaseAuthConfig=${firebaseAuthModule.hasFirebaseAuthConfig})`,
   });
 
   // -------------------------------------------------------------
-  // Test 12: API Queue Mode Switching & Relative Base URL Support
+  // Test 12: Zero Database & Zero Backend Symbols in Client Auth Module
   // -------------------------------------------------------------
   const t12Start = performance.now();
-  const prevOnline = !generativeQueue.isSimulationMode();
-  const prevUrl = generativeQueue.getApiBaseUrl();
-  generativeQueue.setApiBaseUrl('');
-  generativeQueue.setOnlineMode(true);
-  const supportsRelativeOnline = !generativeQueue.isSimulationMode();
-  generativeQueue.setOnlineMode(false);
-  const switchesToSimulation = generativeQueue.isSimulationMode();
-  generativeQueue.setApiBaseUrl('http://localhost:4001');
-  const storesExplicitUrl = generativeQueue.getApiBaseUrl() === 'http://localhost:4001' && !generativeQueue.isSimulationMode();
-  generativeQueue.setApiBaseUrl(prevUrl);
-  generativeQueue.setOnlineMode(prevOnline);
-  const t12Passed = supportsRelativeOnline && switchesToSimulation && storesExplicitUrl;
+  const exportedKeys = Object.keys(firebaseAuthModule);
+  const noDbOrCredits =
+    !exportedKeys.includes('db') &&
+    !exportedKeys.includes('getUserCredits') &&
+    !exportedKeys.includes('syncCreditsToFirestore') &&
+    !exportedKeys.includes('isUserSuperAdmin');
   results.push({
     testNumber: 12,
-    name: 'API Queue Mode Switching & Relative Base URL',
-    category: 'API',
-    passed: t12Passed,
+    name: 'Zero Firestore Database or Credit Helpers in firebase.ts',
+    category: 'Security',
+    passed: noDbOrCredits,
     durationMs: +(performance.now() - t12Start).toFixed(2),
-    details: `relativeOnline=${supportsRelativeOnline}, simFallback=${switchesToSimulation}, explicitUrl=${storesExplicitUrl}`,
+    details: `firebase.ts strictly auth-only (exports=${exportedKeys.join(',')})`,
   });
 
   // -------------------------------------------------------------
-  // Test 13: Firestore Credit Sync Helpers Contract
+  // Test 13: Cross-Studio Poster Frame Utility Exported
   // -------------------------------------------------------------
   const t13Start = performance.now();
-  const hasCreditHelpers =
-    typeof getUserCredits === 'function' && typeof syncCreditsToFirestore === 'function';
-  results.push({
-    testNumber: 13,
-    name: 'Firestore Credit Sync Helpers Exported',
-    category: 'State',
-    passed: hasCreditHelpers,
-    durationMs: +(performance.now() - t13Start).toFixed(2),
-    details: `getUserCredits and syncCreditsToFirestore exported from firebase.ts`,
-  });
-
-  // -------------------------------------------------------------
-  // Test 14: Cross-Studio Poster Frame Utility Exported
-  // -------------------------------------------------------------
-  const t14Start = performance.now();
   const hasPosterExtractor = typeof extractPosterFrameSafe === 'function';
   results.push({
-    testNumber: 14,
+    testNumber: 13,
     name: 'Cross-Studio Poster Frame Utility Exported',
     category: 'Video',
     passed: hasPosterExtractor,
-    durationMs: +(performance.now() - t14Start).toFixed(2),
+    durationMs: +(performance.now() - t13Start).toFixed(2),
     details: `extractPosterFrameSafe exported from src/lib/posterFrame.ts`,
-  });
-
-  // -------------------------------------------------------------
-  // Test 15: SSE Reconnect Tracking Starts Empty
-  // -------------------------------------------------------------
-  const t15Start = performance.now();
-  const sseCleanAtBoot =
-    generativeQueue.sseReconnectAttempts instanceof Map &&
-    generativeQueue.sseReconnectAttempts.size === 0;
-  results.push({
-    testNumber: 15,
-    name: 'SSE Reconnect Tracking Starts Empty',
-    category: 'API',
-    passed: sseCleanAtBoot,
-    durationMs: +(performance.now() - t15Start).toFixed(2),
-    details: `sseReconnectAttempts Map initialized empty (size=${generativeQueue.sseReconnectAttempts.size})`,
-  });
-
-  // -------------------------------------------------------------
-  // Test 16: Offline Firestore Sync Does Not Block Credit Debit
-  // -------------------------------------------------------------
-  const t16Start = performance.now();
-  const prevUid = generativeQueue.getUserId();
-  const prevOnline16 = !generativeQueue.isSimulationMode();
-  const prevCredits16 = generativeQueue.getCredits();
-  generativeQueue.setUserId('test_uid_offline');
-  generativeQueue.setOnlineMode(false);
-  const subResult = generativeQueue.submitJob({
-    prompt: 'test cinematic sunset over calm ocean',
-    negativePrompt: '',
-    mode: 'text-to-video',
-    model: 'wan-2.1-ultra',
-    aspectRatio: '16:9',
-    durationSec: 5,
-    fps: 24,
-    resolution: '720p',
-    seed: 42,
-    cameraMotion: { type: 'dolly_in', speed: 1, intensity: 1, curve: 'ease-in-out' },
-  });
-  const debitedCleanly =
-    subResult.success === true &&
-    typeof subResult.jobId === 'string' &&
-    generativeQueue.getCredits() === prevCredits16 - 15;
-  if (subResult.jobId) {
-    generativeQueue.cancelJob(subResult.jobId);
-  }
-  generativeQueue.setUserId(prevUid);
-  generativeQueue.setOnlineMode(prevOnline16);
-  results.push({
-    testNumber: 16,
-    name: 'Offline Firestore Does Not Block Credit Debit & Refund',
-    category: 'State',
-    passed: debitedCleanly && generativeQueue.getCredits() === prevCredits16,
-    durationMs: +(performance.now() - t16Start).toFixed(2),
-    details: `submit=${subResult.success}, balanceRestored=${generativeQueue.getCredits() === prevCredits16}`,
   });
 
   const totalDurationMs = +(performance.now() - startTime).toFixed(2);

@@ -1,18 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { subscribeMcpBridgeStatus } from '../agent/tools';
-import { isUserSuperAdmin } from '../lib/firebase';
+import React, { useState } from 'react';
 import { usePwa } from '../lib/pwa';
 import {
   Scissors,
   Moon,
   Sun,
   Keyboard,
-  ShieldCheck,
   PlusCircle,
   Download,
-  FileArchive,
   History,
-  Bot,
   User as UserIcon,
   LogOut,
   Menu,
@@ -28,8 +23,6 @@ interface AppHeaderProps {
   toggleTheme: () => void;
   onOpenShortcuts: () => void;
   onOpenRecentExports?: () => void;
-  onOpenAgent?: () => void;
-  isAgentPaused?: boolean;
   hasImage: boolean;
   batchCount?: number;
   onNewImage: () => void;
@@ -43,7 +36,6 @@ interface AppHeaderProps {
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
-  onOpenAdminPanel?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -51,34 +43,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   toggleTheme,
   onOpenShortcuts,
   onOpenRecentExports,
-  onOpenAgent,
-  isAgentPaused = false,
   hasImage,
-  batchCount,
   onNewImage,
-  onExportAll,
-  onDownloadAllZip,
-  isExporting = false,
-  hasPanels,
   onGoHome,
   currentView = 'home',
   onNavigate,
   user,
   onOpenAuth,
   onSignOut,
-  onOpenAdminPanel,
 }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isUtilitiesMenuOpen, setIsUtilitiesMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isMcpBridgeLive, setIsMcpBridgeLive] = useState(false);
   const { canInstall, promptInstall } = usePwa();
-
-  useEffect(() => {
-    return subscribeMcpBridgeStatus((live) => setIsMcpBridgeLive(live));
-  }, []);
-
-  const isSuperAdmin = isUserSuperAdmin(user) || user?.role === 'super_admin' || user?.role === 'admin';
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-zinc-200/80 dark:border-zinc-800/80 bg-[#FAFAFA]/90 dark:bg-[#0A0A0A]/90 backdrop-blur-md text-zinc-900 dark:text-zinc-100 select-none transition-colors">
@@ -207,26 +184,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   <span>Keyboard Shortcuts</span>
                 </button>
 
-                {/* MCP Remote Agent Bridge status */}
-                {onOpenAgent && (
-                  <button
-                    type="button"
-                    onClick={onOpenAgent}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer font-medium"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Bot className="w-3.5 h-3.5 text-slate-400" />
-                      <span>MCP Bridge</span>
-                    </div>
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isMcpBridgeLive ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
-                      title={isMcpBridgeLive ? 'MCP Port 3002 Live' : 'MCP Offline'}
-                    />
-                  </button>
-                )}
-
                 {/* PWA Install */}
                 {canInstall && (
                   <button
@@ -288,27 +245,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                       {user.email}
                     </p>
-                    {isSuperAdmin && (
-                      <span className="inline-block mt-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
-                        Super Admin
-                      </span>
-                    )}
                   </div>
-                  {onOpenAdminPanel && (
-                    <div className="py-1 border-b border-slate-100 dark:border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsUserMenuOpen(false);
-                          onOpenAdminPanel();
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer font-medium"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#E05D26]" />
-                        <span>Admin Console</span>
-                      </button>
-                    </div>
-                  )}
                   <div className="pt-1">
                     <button
                       type="button"
@@ -413,19 +350,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <Film className="w-3.5 h-3.5" />
             <span>Motion Video Studio</span>
           </button>
-          {onOpenAdminPanel && (
-            <button
-              type="button"
-              onClick={() => {
-                onOpenAdminPanel();
-                setIsMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold text-[#E05D26] bg-[#E05D26]/10 hover:bg-[#E05D26]/20 transition-all cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Console</span>
-            </button>
-          )}
         </div>
       )}
     </header>

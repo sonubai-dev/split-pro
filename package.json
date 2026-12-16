@@ -7,16 +7,10 @@
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
-    "build:api": "esbuild api/index.ts --bundle --platform=node --target=node20 --outfile=.vercel/output/functions/api.func/index.js --external:@google/genai --external:firebase-admin",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx scripts/runTests.ts",
-    "test:gpu": "tsx scripts/testGpuPipeline.ts && tsx scripts/testFullStackProduction.ts",
-    "server": "tsx src/server/apiServer.ts",
-    "server:dev": "tsx src/server/index.ts",
-    "mcp": "tsx mcp-server/server.ts",
-    "mcp:remote": "tsx mcp-server/remote.ts"
+    "test": "tsx scripts/runTests.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -135,7 +135,6 @@ interface MotionVideoStudioProps {
   handoffNonce?: number;
   initialVideoUrl?: string | null;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
-  onOpenAdminPanel?: () => void;
   onExportSuccess?: (info: { filename: string; count: number; mode?: string; resolution?: string }) => void;
 }
 
@@ -146,7 +145,6 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   handoffNonce = 0,
   initialVideoUrl,
   onToast,
-  onOpenAdminPanel,
   onExportSuccess,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -2316,7 +2314,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
       })()}
 
       {/* Footer strictly with "VistaroAI by SOLITA SOLUTIONS" */}
-      <Footer onNavigate={onNavigate} onOpenAdminPanel={onOpenAdminPanel} />
+      <Footer onNavigate={onNavigate} />
     </div>
   );
 };

@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
 import {
   auth,
-  db,
-  isUserSuperAdmin,
+  hasFirebaseAuthConfig,
   signInWithGoogle as fbSignInWithGoogle,
   signInWithEmail as fbSignInWithEmail,
   signUpWithEmail as fbSignUpWithEmail,
@@ -14,26 +12,22 @@ import {
 
 export interface UserProfile {
   uid: string;
-  email?: string;
-  displayName?: string;
-  photoURL?: string;
-  role: 'free_user' | 'pro_creator' | 'admin' | 'super_admin' | 'user' | 'pro';
-  status: 'active' | 'suspended';
-  totalExports: number;
-  lastLoginAt?: any;
-  lastActiveAt?: any;
-  createdAt?: any;
-  isAdmin?: boolean;
+  email: string;
+  displayName: string;
+  photoURL: string;
 }
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(hasFirebaseAuthConfig);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let profileUnsub: (() => void) | null = null;
+    if (!hasFirebaseAuthConfig) {
+      setLoading(false);
+      return;
+    }
 
     const authUnsub = onAuthStateChanged(
       auth,
@@ -41,50 +35,13 @@ export function useAuth() {
         setUser(currentUser);
         setLoading(false);
 
-        if (profileUnsub) {
-          profileUnsub();
-          profileUnsub = null;
-        }
-
         if (currentUser) {
-          const userDocRef = doc(db, 'users', currentUser.uid);
-          profileUnsub = onSnapshot(
-            userDocRef,
-            (snap) => {
-              if (snap.exists()) {
-                const data = snap.data();
-                const isAdmin = isUserSuperAdmin(currentUser) || data.role === 'super_admin' || data.role === 'admin';
-                setUserProfile({
-                  uid: currentUser.uid,
-                  email: currentUser.email || '',
-                  displayName: data.displayName || currentUser.displayName || '',
-                  photoURL: data.photoURL || currentUser.photoURL || '',
-                  role: isAdmin ? 'super_admin' : (data.role || 'free_user'),
-                  status: data.status || 'active',
-                  totalExports: typeof data.totalExports === 'number' ? data.totalExports : 0,
-                  lastLoginAt: data.lastLoginAt,
-                  lastActiveAt: data.lastActiveAt,
-                  createdAt: data.createdAt,
-                  isAdmin,
-                });
-              } else {
-                const isAdmin = isUserSuperAdmin(currentUser);
-                setUserProfile({
-                  uid: currentUser.uid,
-                  email: currentUser.email || '',
-                  displayName: currentUser.displayName || '',
-                  photoURL: currentUser.photoURL || '',
-                  role: isAdmin ? 'super_admin' : 'free_user',
-                  status: 'active',
-                  totalExports: 0,
-                  isAdmin,
-                });
-              }
-            },
-            (err) => {
-              console.warn('Could not listen to user profile in Firestore:', err);
-            }
-          );
+          setUserProfile({
+            uid: currentUser.uid,
+            email: currentUser.email || '',
+            displayName: currentUser.displayName || 'Creator',
+            photoURL: currentUser.photoURL || '',
+          });
         } else {
           setUserProfile(null);
         }
@@ -96,17 +53,13 @@ export function useAuth() {
       }
     );
 
-    return () => {
-      authUnsub();
-      if (profileUnsub) profileUnsub();
-    };
+    return () => authUnsub();
   }, []);
 
   const signInWithGoogle = async () => {
     setError(null);
     try {
-      const u = await fbSignInWithGoogle();
-      return u;
+      return await fbSignInWithGoogle();
     } catch (err: any) {
       setError(err?.message || 'Google Sign-In failed');
       throw err;
@@ -116,8 +69,7 @@ export function useAuth() {
   const signInWithEmail = async (email: string, pass: string) => {
     setError(null);
     try {
-      const u = await fbSignInWithEmail(email, pass);
-      return u;
+      return await fbSignInWithEmail(email, pass);
     } catch (err: any) {
       setError(err?.message || 'Email Sign-In failed');
       throw err;
@@ -127,8 +79,7 @@ export function useAuth() {
   const signUpWithEmail = async (email: string, pass: string, name?: string) => {
     setError(null);
     try {
-      const u = await fbSignUpWithEmail(email, pass, name);
-      return u;
+      return await fbSignUpWithEmail(email, pass, name);
     } catch (err: any) {
       setError(err?.message || 'Sign-Up failed');
       throw err;

@@ -31,7 +31,6 @@ interface LandingPageProps {
   onImagesSelected?: (files: File[]) => void;
   onSampleSelected?: (url: string, name: string) => void;
   onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
-  onOpenAdminPanel?: () => void;
 }
 
 const FAQS = [
@@ -61,7 +60,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onImagesSelected,
   onSampleSelected,
   onNavigate,
-  onOpenAdminPanel,
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
@@ -362,7 +360,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Footer */}
-      <Footer onNavigate={onNavigate} onOpenAdminPanel={onOpenAdminPanel} />
+      <Footer onNavigate={onNavigate} />
     </div>
   );
 };

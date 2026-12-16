@@ -44,7 +44,6 @@ interface ControlPanelProps {
   onRemoveImage: () => void;
   onToast?: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onCloseMobile?: () => void;
-  agentHighlight?: string | null;
 }
 
 const AUTO_PARTS_PRESETS = [1, 10, 20];
@@ -75,7 +74,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   onRemoveImage,
   onToast,
   onCloseMobile,
-  agentHighlight,
 }) => {
   const [showPresetsDrawer, setShowPresetsDrawer] = useState(false);
   const [detectSensitivity, setDetectSensitivity] = useState<number>(10);
@@ -287,7 +285,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           <label className="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold block mb-2">
             Split Mode
           </label>
-          <div className={`grid grid-cols-5 gap-1 p-1 rounded-md bg-gray-100 dark:bg-[#111827] border border-gray-200 dark:border-[#1F2937] transition-all duration-300 ${agentHighlight === 'mode' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/30' : ''}`}>
+          <div className="grid grid-cols-5 gap-1 p-1 rounded-md bg-gray-100 dark:bg-[#111827] border border-gray-200 dark:border-[#1F2937] transition-all duration-300">
             <button
               type="button"
               onClick={() => handleModeChange('auto')}
@@ -526,7 +524,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         )}
 
         {settings.splitMode === 'grid' && (
-          <div className={`space-y-3.5 p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] transition-all duration-300 ${agentHighlight === 'grid' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/30' : ''}`}>
+          <div className="space-y-3.5 p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] transition-all duration-300">
             <div>
               <span className="text-[10px] uppercase tracking-wider text-gray-500 dark:text-gray-400 font-bold block mb-2">
                 Grid Matrix Presets
@@ -686,7 +684,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         )}
 
         {settings.splitMode === 'custom' && (
-          <div className={`space-y-3 p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] transition-all duration-300 ${agentHighlight === 'custom' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/30' : ''}`}>
+          <div className="space-y-3 p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] transition-all duration-300">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-gray-900 dark:text-white">
                 Custom Dividers
@@ -828,7 +826,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         )}
 
         {/* Section 5: Spacing (Outer Margin, Horizontal Gap, Vertical Gap) 0-500px */}
-        <div className={`p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] space-y-3 transition-all duration-300 ${agentHighlight === 'spacing' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/30' : ''}`}>
+        <div className="p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] space-y-3 transition-all duration-300">
           <div className="flex items-center justify-between">
             <label className="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold block">
               Spacing & Margins
@@ -926,7 +924,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </div>
 
         {/* Section 6: Panel Sequence Ordering */}
-        <div className={`p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] space-y-2.5 transition-all duration-300 ${agentHighlight === 'sequence' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/30' : ''}`}>
+        <div className="p-3 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] space-y-2.5 transition-all duration-300">
           <label className="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold block">
             Panel Sequence Order
           </label>
@@ -974,7 +972,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </div>
 
         {/* Section 7: Output Settings, 8K Resolution & Contrast */}
-        <div className={`p-3.5 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] space-y-4 transition-all duration-300 ${agentHighlight === 'output' ? 'ring-2 ring-blue-500 shadow-md shadow-blue-500/30' : ''}`}>
+        <div className="p-3.5 rounded-lg bg-gray-50 dark:bg-[#1F2937] border border-gray-200 dark:border-[#374151] space-y-4 transition-all duration-300">
           <div className="flex items-center justify-between">
             <label className="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold block">
               Output Quality & Resolution

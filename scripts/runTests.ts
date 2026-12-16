@@ -1,12 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import http from 'http';
 import { runSeniorEngineeringAudit } from '../src/lib/seniorTestSuite';
 import { extractPosterFrameSafe } from '../src/lib/posterFrame';
-import { getUserCredits, syncCreditsToFirestore } from '../src/lib/firebase';
-import { generativeQueue } from '../src/services/queueEngine';
-import { createApiServer } from '../src/server/apiServer';
-import { ProductionCreditManager } from '../src/server/gpuWorkerPipeline';
 
 async function main() {
   console.log('====================================================');
@@ -26,339 +21,59 @@ async function main() {
     details: 'extractPosterFrameSafe returns null without throwing on empty or invalid URLs',
   });
 
-  const defaultCredits = await getUserCredits('');
-  await syncCreditsToFirestore('uid_offline', 200);
-  suite.results.push({
-    testNumber: suite.results.length + 1,
-    name: 'Firestore Credit Helpers Non-Blocking Offline',
-    category: 'State',
-    passed: defaultCredits === 250,
-    durationMs: 0.1,
-    details: `getUserCredits("")=${defaultCredits}, syncCreditsToFirestore non-throwing`,
-  });
-
   const vercelConfig = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8'));
   const rewrites: Array<{ source: string; destination: string }> = vercelConfig.rewrites || [];
-  const apiIdx = rewrites.findIndex((r) => r.source.startsWith('/api/'));
+  const hasApiRewrite = rewrites.some((r) => r.source.startsWith('/api/'));
   const spaIdx = rewrites.findIndex((r) => r.source === '/(.*)');
-  const rewriteOrderOk = apiIdx !== -1 && spaIdx !== -1 && apiIdx < spaIdx;
+  const spaOnlyOk = !hasApiRewrite && spaIdx === 0 && rewrites[0]?.destination === '/index.html';
   suite.results.push({
     testNumber: suite.results.length + 1,
-    name: 'Vercel Rewrite Order (/api before SPA catch-all)',
-    category: 'API',
-    passed: rewriteOrderOk,
-    durationMs: 0.1,
-    details: `apiIdx=${apiIdx}, spaIdx=${spaIdx}`,
-  });
-
-  // Behavioral Review-Focus Tests
-  const origFetch = globalThis.fetch;
-  const origEventSource = (globalThis as any).EventSource;
-  const sampleParams = {
-    prompt: 'cinematic mountain sunrise',
-    negativePrompt: '',
-    mode: 'text-to-video' as const,
-    model: 'wan-2.1-ultra' as const,
-    aspectRatio: '16:9' as const,
-    durationSec: 5 as const,
-    fps: 24 as const,
-    resolution: '720p' as const,
-    seed: 101,
-    cameraMotion: { type: 'dolly_in' as const, speed: 1, intensity: 1, curve: 'ease-in-out' as const },
-  };
-
-  // Test 20: SSE drop reconnects once (even on CLOSED) then fails & refunds on 2nd drop
-  let ssePassed = false;
-  let sseDetails = '';
-  try {
-    const instances: any[] = [];
-    class MockEventSource {
-      url: string;
-      readyState = 1;
-      listeners: Record<string, Function[]> = {};
-      onerror: ((ev?: any) => void) | null = null;
-      closed = false;
-      constructor(url: string) {
-        this.url = url;
-        instances.push(this);
-      }
-      addEventListener(type: string, fn: Function) {
-        this.listeners[type] = this.listeners[type] || [];
-        this.listeners[type].push(fn);
-      }
-      close() {
-        this.closed = true;
-        this.readyState = 2;
-      }
-    }
-    (globalThis as any).EventSource = MockEventSource;
-    globalThis.fetch = (async () =>
-      ({ ok: true, status: 202, json: async () => ({ jobId: 'srv_sse_drop' }) } as any)) as any;
-
-    const q = new (generativeQueue.constructor as any)();
-    q.setApiBaseUrl('http://127.0.0.1:4999');
-    q.setOnlineMode(true);
-    const startBal = q.getCredits();
-    const res = q.submitJob(sampleParams);
-    await new Promise((r) => setTimeout(r, 30));
-    if (instances[0]) {
-      instances[0].readyState = 2; // EventSource.CLOSED
-      instances[0].onerror?.();
-    }
-    await new Promise((r) => setTimeout(r, 2200));
-    const reconnectedOnce = instances.length === 2;
-    if (instances[1]) {
-      instances[1].readyState = 2;
-      instances[1].onerror?.();
-    }
-    await new Promise((r) => setTimeout(r, 30));
-    const job = q.getJobs().find((j: any) => j.id === res.jobId);
-    ssePassed = reconnectedOnce && job?.status === 'failed' && q.getCredits() === startBal;
-    sseDetails = `instances=${instances.length}, status=${job?.status}, creditsRestored=${q.getCredits() === startBal}`;
-  } catch (e: any) {
-    sseDetails = e?.message || 'error';
-  } finally {
-    globalThis.fetch = origFetch;
-    (globalThis as any).EventSource = origEventSource;
-  }
-  suite.results.push({
-    testNumber: suite.results.length + 1,
-    name: 'SSE Drop Reconnects Once Then Fails & Refunds',
-    category: 'API',
-    passed: ssePassed,
-    durationMs: 2260,
-    details: sseDetails,
-  });
-
-  // Test 21: cancelJob in API mode aborts in-flight fetch & does not leak activeWorkers
-  let cancelApiPassed = false;
-  let cancelApiDetails = '';
-  try {
-    let fetchCount = 0;
-    globalThis.fetch = ((_url: string, init?: RequestInit) => {
-      fetchCount++;
-      return new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-      });
-    }) as any;
-    const q = new (generativeQueue.constructor as any)();
-    q.setApiBaseUrl('http://127.0.0.1:4999');
-    q.setOnlineMode(true);
-    const j1 = q.submitJob(sampleParams);
-    const j2 = q.submitJob(sampleParams);
-    await new Promise((r) => setTimeout(r, 20));
-    q.cancelJob(j1.jobId!);
-    q.cancelJob(j2.jobId!);
-    const j3 = q.submitJob(sampleParams);
-    await new Promise((r) => setTimeout(r, 30));
-    const job1 = q.getJobs().find((j: any) => j.id === j1.jobId);
-    cancelApiPassed = fetchCount === 3 && job1?.status === 'cancelled';
-    cancelApiDetails = `fetchCount=${fetchCount}, j1Status=${job1?.status}`;
-    if (j3.jobId) q.cancelJob(j3.jobId);
-  } catch (e: any) {
-    cancelApiDetails = e?.message || 'error';
-  } finally {
-    globalThis.fetch = origFetch;
-  }
-  suite.results.push({
-    testNumber: suite.results.length + 1,
-    name: 'API Mode cancelJob Aborts In-Flight Fetch Without Worker Leak',
-    category: 'API',
-    passed: cancelApiPassed,
-    durationMs: 50,
-    details: cancelApiDetails,
-  });
-
-  // Test 22: 422 policy error keeps onlineMode=true; network failure falls back to simulation
-  let httpSplitPassed = false;
-  let httpSplitDetails = '';
-  try {
-    const q = new (generativeQueue.constructor as any)();
-    q.setApiBaseUrl('http://127.0.0.1:4999');
-    q.setOnlineMode(true);
-    globalThis.fetch = (async () =>
-      ({ ok: false, status: 422, json: async () => ({ error: 'Policy blocked' }) } as any)) as any;
-    const j422 = q.submitJob(sampleParams);
-    await new Promise((r) => setTimeout(r, 30));
-    const stayedOnline = !q.isSimulationMode();
-    const job422 = q.getJobs().find((j: any) => j.id === j422.jobId);
-
-    globalThis.fetch = (async () => {
-      throw new TypeError('Failed to fetch');
-    }) as any;
-    const jNet = q.submitJob(sampleParams);
-    await new Promise((r) => setTimeout(r, 30));
-    const fellBackOffline = q.isSimulationMode();
-    if (jNet.jobId) q.cancelJob(jNet.jobId);
-    httpSplitPassed = stayedOnline && job422?.status === 'failed' && fellBackOffline;
-    httpSplitDetails = `stayedOnlineOn422=${stayedOnline}, status422=${job422?.status}, fellBackOnNetErr=${fellBackOffline}`;
-  } catch (e: any) {
-    httpSplitDetails = e?.message || 'error';
-  } finally {
-    globalThis.fetch = origFetch;
-  }
-  suite.results.push({
-    testNumber: suite.results.length + 1,
-    name: '4xx Policy Errors Stay Online While Network Errors Fall Back',
-    category: 'API',
-    passed: httpSplitPassed,
-    durationMs: 60,
-    details: httpSplitDetails,
-  });
-
-  // Test 23: Auth switch isolates credit balances per user
-  let authIsolationPassed = false;
-  let authIsolationDetails = '';
-  try {
-    const q = new (generativeQueue.constructor as any)();
-    q.setUserId('user_alpha');
-    q.topUpCredits(50); // 300
-    q.setUserId('user_beta');
-    const betaCredits = q.getCredits();
-    authIsolationPassed = betaCredits === 250;
-    authIsolationDetails = `betaCredits=${betaCredits}`;
-  } catch (e: any) {
-    authIsolationDetails = e?.message || 'error';
-  }
-  suite.results.push({
-    testNumber: suite.results.length + 1,
-    name: 'Auth Switch Isolates Credits Between Users',
-    category: 'State',
-    passed: authIsolationPassed,
-    durationMs: 0.2,
-    details: authIsolationDetails,
-  });
-
-  // Test 24: Server starter credits for Firebase UID + trust proxy + SSE jobId scoping
-  let serverPassed = false;
-  let serverDetails = '';
-  try {
-    const cm = new ProductionCreditManager();
-    const starterForUid = cm.getBalance('firebase_uid_999');
-    const { app } = createApiServer({ enableRateLimit: false });
-    const trustProxy = app.get('trust proxy') === 1;
-    const srv = http.createServer(app);
-    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
-    const port = (srv.address() as any).port;
-    const baseUrl = `http://127.0.0.1:${port}`;
-    try {
-      const ac = new AbortController();
-      const sseRes = await fetch(`${baseUrl}/api/generations/stream?jobId=job_target`, {
-        signal: ac.signal,
-      });
-      const reader = sseRes.body!.getReader();
-      const genRes = await origFetch(`${baseUrl}/api/generations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: 'firebase_uid_999', prompt: 'ocean wave sunset' }),
-      });
-      const firstChunk = await Promise.race([
-        reader.read(),
-        new Promise<{ value: Uint8Array }>((r) =>
-          setTimeout(() => r({ value: new TextEncoder().encode('') }), 150)
-        ),
-      ]);
-      const text = new TextDecoder().decode(firstChunk.value || new Uint8Array());
-      ac.abort();
-      const leakedOtherJob = text.includes('event: job_queued');
-      serverPassed = starterForUid === 250 && trustProxy && genRes.status === 202 && !leakedOtherJob;
-      serverDetails = `starter=${starterForUid}, trustProxy=${trustProxy}, genStatus=${genRes.status}, scopedSse=${!leakedOtherJob}`;
-    } finally {
-      srv.close();
-    }
-  } catch (e: any) {
-    serverDetails = e?.message || 'error';
-  }
-  suite.results.push({
-    testNumber: suite.results.length + 1,
-    name: 'Server Starter Credits, Trust Proxy & Scoped SSE Events',
+    name: 'Vercel SPA-Only Rewrite (Zero Backend API Rewrites)',
     category: 'Security',
-    passed: serverPassed,
-    durationMs: 200,
-    details: serverDetails,
+    passed: spaOnlyOk,
+    durationMs: 0.1,
+    details: `rewrites=${JSON.stringify(rewrites)}`,
   });
 
-  // Test 25: Universal MCP Streamable HTTP, OpenAPI 3.1.0 & Real API Key Gateway
-  let gatewayPassed = false;
-  let gatewayDetails = '';
-  try {
-    const { app } = createApiServer({
-      enableRateLimit: false,
-      apiKeySecret: 'run_tests_gateway_secret',
-    });
-    const srv = http.createServer(app);
-    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
-    const port = (srv.address() as any).port;
-    const baseUrl = `http://127.0.0.1:${port}`;
-    try {
-      const specRes = await origFetch(`${baseUrl}/api/openapi.json`);
-      const spec = await specRes.json();
-
-      // Bogus syntactic vst_live_ key must be rejected
-      const bogusRes = await origFetch(`${baseUrl}/api/v1/whoami`, {
-        headers: { Authorization: `Bearer vst_live_${'c'.repeat(48)}` },
-      });
-
-      // Provision real key and test both /api/v1/whoami and /api/mcp
-      const provRes = await origFetch(`${baseUrl}/api/keys`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'CI Suite Key', userId: 'ci_gateway_user' }),
-      });
-      const prov = await provRes.json();
-
-      const whoamiRes = await origFetch(`${baseUrl}/api/v1/whoami`, {
-        headers: { 'X-API-Key': prov.key },
-      });
-      const whoami = await whoamiRes.json();
-
-      const mcpRes = await origFetch(`${baseUrl}/api/mcp`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-          Authorization: `Bearer ${prov.key}`,
-        },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
-      });
-      const mcpJson = await mcpRes.json();
-      const mcpTools = (mcpJson?.result?.tools || []).map((t: any) => t.name);
-
-      await origFetch(`${baseUrl}/api/keys/${prov.keyId}/revoke`, { method: 'POST' });
-      const postRevokeRes = await origFetch(`${baseUrl}/api/mcp`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json, text/event-stream',
-          Authorization: `Bearer ${prov.key}`,
-        },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
-      });
-
-      gatewayPassed =
-        specRes.status === 200 &&
-        spec.openapi === '3.1.0' &&
-        bogusRes.status === 401 &&
-        provRes.status === 201 &&
-        whoamiRes.status === 200 &&
-        whoami.userId === 'ci_gateway_user' &&
-        mcpRes.status === 200 &&
-        mcpTools.includes('vistaro_calculate_slices') &&
-        postRevokeRes.status === 401;
-      gatewayDetails = `openapi=${spec.openapi}, bogus=${bogusRes.status}, tools=${mcpTools.length}, revokeBlocked=${postRevokeRes.status === 401}`;
-    } finally {
-      srv.close();
-    }
-  } catch (e: any) {
-    gatewayDetails = e?.message || 'error';
-  }
+  const firebaseJson = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase.json'), 'utf8'));
+  const noFirestoreConfig = !('firestore' in firebaseJson) && Boolean(firebaseJson.hosting);
   suite.results.push({
     testNumber: suite.results.length + 1,
-    name: 'Universal MCP Server, OpenAPI 3.1.0 & Cryptographic API Key Gateway',
-    category: 'API',
-    passed: gatewayPassed,
-    durationMs: 220,
-    details: gatewayDetails,
+    name: 'Firebase Config Static Hosting Only (Zero Firestore Rules/Indexes)',
+    category: 'Security',
+    passed: noFirestoreConfig,
+    durationMs: 0.1,
+    details: `keys=${Object.keys(firebaseJson).join(',')}`,
+  });
+
+  // Verify zero ws://localhost or /api/ fetches remain in frontend source
+  const srcFiles: string[] = [];
+  const walkSrc = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walkSrc(full);
+      else if (/\.(ts|tsx)$/.test(entry.name)) srcFiles.push(full);
+    }
+  };
+  walkSrc(path.resolve(process.cwd(), 'src'));
+  const offendingFiles = srcFiles.filter((filePath) => {
+    const content = fs.readFileSync(filePath, 'utf8');
+    return (
+      content.includes('ws://localhost') ||
+      content.includes('http://localhost:3001') ||
+      content.includes('http://localhost:3002') ||
+      content.includes('firebase/firestore')
+    );
+  });
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Zero Localhost WebSocket Probes or Firestore Imports in src/',
+    category: 'Security',
+    passed: offendingFiles.length === 0,
+    durationMs: 0.5,
+    details: offendingFiles.length === 0
+      ? `Scanned ${srcFiles.length} source files cleanly`
+      : `Offending: ${offendingFiles.join(', ')}`,
   });
 
   // Test 26: Rendy Beat-Sync PCM onset detector & variable slide duration calculation
@@ -871,16 +586,15 @@ async function main() {
     details: guidanceDetails,
   });
 
-  // Test 38: Whole-Branch Review Fix Pass (Suspended Auth Guard, IDB->LS Fallback, Blob GC & SafeZone Aspect Box)
+  // Client-Only Resilience Pass (Firebase Auth-Only, IDB->LS Fallback, Blob GC & SafeZone Aspect Box)
   let reviewFixPassed = false;
   let reviewFixDetails = 'Failed';
   try {
-    const viewRouter = await import('../src/lib/viewRouter');
+    const firebaseMod = await import('../src/lib/firebase');
     const draftStorage = await import('../src/video/draftStorage');
     const safeZones = await import('../src/video/safeZones');
     const timelineUtils = await import('../src/video/timelineUtils');
 
-    const resolveAuthorizedView = (viewRouter as any).resolveAuthorizedView;
     const saveDraftWithFallback = (draftStorage as any).saveDraftWithFallback;
     const getPreviewContainerClasses = (safeZones as any).getPreviewContainerClasses;
     const collectUnusedBlobUrls = (timelineUtils as any).collectUnusedBlobUrls;
@@ -916,11 +630,13 @@ async function main() {
     );
     const wideClasses = getPreviewContainerClasses?.('16:9');
     const tallClasses = getPreviewContainerClasses?.('9:16');
+    const authOnlyOk =
+      typeof (firebaseMod as any).signInWithGoogle === 'function' &&
+      typeof (firebaseMod as any).logOut === 'function' &&
+      !('db' in firebaseMod);
 
     reviewFixPassed =
-      typeof resolveAuthorizedView === 'function' &&
-      resolveAuthorizedView('video', true) === 'home' &&
-      resolveAuthorizedView('slicer', false) === 'slicer' &&
+      authOnlyOk &&
       Boolean(fallbackJson) &&
       invalidSettingsParsed === null &&
       Array.isArray(unusedBlobs) &&
@@ -931,13 +647,13 @@ async function main() {
       typeof tallClasses === 'string' &&
       tallClasses.includes('aspect-[9/16]');
 
-    reviewFixDetails = `authGuard=${resolveAuthorizedView?.('video', true)}, fallbackWritten=${Boolean(fallbackJson)}, unused=[${unusedBlobs?.join(',') ?? ''}]`;
+    reviewFixDetails = `authOnly=${authOnlyOk}, fallbackWritten=${Boolean(fallbackJson)}, unused=[${unusedBlobs?.join(',') ?? ''}]`;
   } catch (e: any) {
     reviewFixDetails = e?.message || 'error';
   }
   suite.results.push({
     testNumber: suite.results.length + 1,
-    name: 'Review Fix Pass: Auth Guard, IDB Fallback, Blob GC & SafeZone Aspect',
+    name: 'Client-Only Resilience: Firebase Auth-Only, IDB Fallback, Blob GC & SafeZone Aspect',
     category: 'Security',
     passed: reviewFixPassed,
     durationMs: 1,
