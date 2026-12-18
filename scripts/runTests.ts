@@ -660,6 +660,108 @@ async function main() {
     details: reviewFixDetails,
   });
 
+  // Test 31: Regression test for undefined bitmap width crash during transitions & new handheld camera motions
+  let motionGuardPassed = false;
+  let motionGuardDetails = 'Failed';
+  try {
+    const { renderExactFrame, drawSlideLayer } = await import('../src/video/videoEngine');
+    const { drawParallaxLayer } = await import('../src/video/rendyEffects');
+
+    const drawCalls: Array<{ x: number; y: number; w: number; h: number }> = [];
+    let rotations = 0;
+    const mockCtx: any = {
+      save() {},
+      restore() {},
+      fillRect() {},
+      clearRect() {},
+      translate() {},
+      rotate() { rotations++; },
+      beginPath() {},
+      rect() {},
+      ellipse() {},
+      clip() {},
+      measureText(text: string) { return { width: text.length * 8 }; },
+      fillText() {},
+      drawImage(_src: any, x: number, y: number, w: number, h: number) {
+        drawCalls.push({ x, y, w, h });
+      },
+      createLinearGradient() { return { addColorStop() {} }; },
+      createRadialGradient() { return { addColorStop() {} }; },
+      fillStyle: '',
+      strokeStyle: '',
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      font: '',
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+      filter: 'none',
+    };
+
+    // 1. Direct undefined source calls must never throw
+    drawSlideLayer(mockCtx, undefined as any, 1080, 1920, 'push_in', 0.5, 'cover', 'ease-in-out', 1);
+    drawParallaxLayer(mockCtx, undefined as any, 1080, 1920, 'left', 0.5, 'cover', 'ease-in-out', 1);
+
+    // 2. renderExactFrame across all transitions when second bitmap is missing
+    const fakeBmp: any = { width: 1080, height: 1920 };
+    const transitions = ['fade', 'slide', 'zoom', 'wipe', 'none'] as const;
+    for (const transition of transitions) {
+      renderExactFrame(
+        mockCtx,
+        [fakeBmp] as any,
+        [
+          { id: 's1', panelIndex: 0, included: true, motion: 'handheld_walk_in' },
+          { id: 's2', panelIndex: 1, included: true, motion: 'handheld_pan_right' },
+        ],
+        {
+          aspectRatio: '9:16',
+          resolution: '1080p',
+          fps: 30,
+          durationPerSlide: 2,
+          motionDefault: 'push_in',
+          transition,
+          transitionDuration: 0.5,
+          easing: 'ease-in-out',
+          fitMode: 'cover',
+          slides: [],
+        },
+        1.8, // inside transition window between slide 0 and slide 1
+        1080,
+        1920
+      );
+    }
+
+    // 3. Verify all 9 new realistic camera motions draw cleanly
+    const newMotions = [
+      'push_back',
+      'handheld_walk_in',
+      'handheld_walk_back',
+      'handheld_pan_left',
+      'handheld_pan_right',
+      'handheld_float',
+      'orbit_left',
+      'orbit_right',
+      'crash_zoom_in',
+    ] as const;
+    const beforeCount = drawCalls.length;
+    for (const motion of newMotions) {
+      drawSlideLayer(mockCtx, fakeBmp, 1080, 1920, motion, 0.45, 'cover', 'ease-in-out', 1);
+    }
+    const newDraws = drawCalls.length - beforeCount;
+
+    motionGuardPassed = newDraws === newMotions.length && rotations > 0;
+    motionGuardDetails = `transitionGuardsOk=true, newMotionsDrawn=${newDraws}/${newMotions.length}, tiltRotations=${rotations}`;
+  } catch (e: any) {
+    motionGuardDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Transition Undefined Bitmap Guard & Handheld Camera Motions',
+    category: 'Video',
+    passed: motionGuardPassed,
+    durationMs: 1,
+    details: motionGuardDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

@@ -175,6 +175,13 @@ export function resolveSlideMotion(
     'pan_right',
     'pan_up',
     'pan_down',
+    'push_back',
+    'handheld_walk_in',
+    'handheld_pan_right',
+    'handheld_walk_back',
+    'handheld_pan_left',
+    'orbit_left',
+    'orbit_right',
   ];
   return choices[slideIndex % choices.length];
 }
@@ -259,6 +266,7 @@ export function drawSlideLayer(
   opacity = 1,
   beatPulseBoost = 0
 ): void {
+  if (!source || !source.width || !source.height) return;
   if (motion === 'parallax_left' || motion === 'parallax_right') {
     drawParallaxLayer(
       ctx,
@@ -297,15 +305,27 @@ export function drawSlideLayer(
     ctx.restore();
   }
 
-  // 2. Compute motion transform (Zoom, Pan, Push In, Slide)
+  // 2. Compute motion transform (Zoom, Pan, Push In/Out, Slide, Handheld & Orbit Camera)
   let scaleMultiplier = 1.0;
   let offsetX = 0;
   let offsetY = 0;
+  let rotationRad = 0;
+
+  // Deterministic organic camera shake harmonics (smooth across scrubbing & export)
+  const t = progress * Math.PI * 2;
+  const swayX = Math.sin(t * 1.1) * 0.55 + Math.sin(t * 2.3 + 1.4) * 0.25 + Math.cos(t * 3.7) * 0.12;
+  const swayY = Math.sin(t * 1.6 + 0.7) * 0.5 + Math.cos(t * 2.9 + 0.3) * 0.28 + Math.sin(t * 4.3) * 0.1;
+  const stepBob = Math.abs(Math.sin(progress * Math.PI * 3.2)) * -1; // subtle footstep lift
+  const wristRoll = Math.sin(t * 0.9 + 0.4) * 0.01 + Math.cos(t * 2.1) * 0.004;
 
   switch (motion) {
     case 'push_in':
       // Smooth accelerated architectural dolly push-in
       scaleMultiplier = 1.0 + Math.pow(easedProgress, 0.85) * 0.2;
+      break;
+    case 'push_back':
+      // Smooth reverse architectural dolly pull-back
+      scaleMultiplier = 1.22 - Math.pow(easedProgress, 0.9) * 0.22;
       break;
     case 'slide_left':
       scaleMultiplier = 1.14;
@@ -315,6 +335,65 @@ export function drawSlideLayer(
       scaleMultiplier = 1.14;
       offsetX = (easedProgress - 0.5) * (width * 0.12);
       break;
+    case 'handheld_walk_in':
+      // Real person walking forward holding camera (push + footsteps + gentle sway & roll)
+      scaleMultiplier = 1.08 + easedProgress * 0.2;
+      offsetX = swayX * (width * 0.018);
+      offsetY = swayY * (height * 0.012) + stepBob * (height * 0.01);
+      rotationRad = wristRoll * 1.2 + Math.sin(progress * Math.PI * 1.5) * 0.008;
+      break;
+    case 'handheld_walk_back':
+      // Real person walking backward holding camera (pull-back + footsteps + gentle sway)
+      scaleMultiplier = 1.28 - easedProgress * 0.19;
+      offsetX = swayX * (width * 0.017);
+      offsetY = swayY * (height * 0.011) + stepBob * (height * 0.009);
+      rotationRad = -wristRoll * 1.15 - Math.sin(progress * Math.PI * 1.4) * 0.007;
+      break;
+    case 'handheld_pan_left':
+      // Real operator sweeping camera left with natural shoulder arc & slight tilt
+      scaleMultiplier = 1.18 + Math.sin(progress * Math.PI) * 0.03;
+      offsetX = (0.5 - easedProgress) * (width * 0.12) + swayX * (width * 0.012);
+      offsetY = Math.sin(progress * Math.PI) * (-height * 0.016) + swayY * (height * 0.01);
+      rotationRad = (0.5 - easedProgress) * 0.022 + wristRoll * 0.7;
+      break;
+    case 'handheld_pan_right':
+      // Real operator sweeping camera right with natural shoulder arc & slight tilt
+      scaleMultiplier = 1.18 + Math.sin(progress * Math.PI) * 0.03;
+      offsetX = (easedProgress - 0.5) * (width * 0.12) + swayX * (width * 0.012);
+      offsetY = Math.sin(progress * Math.PI) * (-height * 0.016) + swayY * (height * 0.01);
+      rotationRad = (easedProgress - 0.5) * 0.022 + wristRoll * 0.7;
+      break;
+    case 'handheld_float':
+      // Subtle operator breathing & floating handheld hold
+      scaleMultiplier = 1.09 + Math.sin(t * 0.85) * 0.025;
+      offsetX = swayX * (width * 0.022);
+      offsetY = swayY * (height * 0.018);
+      rotationRad = wristRoll * 1.4;
+      break;
+    case 'orbit_left':
+      // Gimbal-style curved arc left around subject
+      scaleMultiplier = 1.16 + Math.sin(progress * Math.PI) * 0.08;
+      offsetX = Math.sin((0.5 - easedProgress) * Math.PI * 0.85) * (width * 0.085);
+      offsetY = -Math.sin(progress * Math.PI) * (height * 0.022);
+      rotationRad = (0.5 - easedProgress) * 0.028;
+      break;
+    case 'orbit_right':
+      // Gimbal-style curved arc right around subject
+      scaleMultiplier = 1.16 + Math.sin(progress * Math.PI) * 0.08;
+      offsetX = Math.sin((easedProgress - 0.5) * Math.PI * 0.85) * (width * 0.085);
+      offsetY = -Math.sin(progress * Math.PI) * (height * 0.022);
+      rotationRad = (easedProgress - 0.5) * 0.028;
+      break;
+    case 'crash_zoom_in': {
+      // High-energy fast punch-in zoom with quick damped shake settle
+      const punch = 1 - Math.pow(1 - Math.min(1, progress * 1.45), 3);
+      const settleShake = Math.exp(-progress * 6.5) * Math.sin(progress * 38);
+      scaleMultiplier = 1.0 + punch * 0.34;
+      offsetX = settleShake * (width * 0.01);
+      offsetY = settleShake * (height * 0.008);
+      rotationRad = settleShake * 0.01;
+      break;
+    }
     case 'zoom_in':
       scaleMultiplier = 1.0 + easedProgress * 0.15;
       break;
@@ -368,6 +447,13 @@ export function drawSlideLayer(
     ctx.shadowBlur = 24;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 6;
+  }
+
+  // Apply center-anchored rotation for realistic handheld & orbit camera tilt
+  if (rotationRad !== 0) {
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(rotationRad);
+    ctx.translate(-width / 2, -height / 2);
   }
 
   ctx.drawImage(source, drawX, drawY, drawW, drawH);
@@ -502,6 +588,7 @@ export function renderExactFrame(
       : 0;
 
   const currentSlide = activeSlides[currentSlideIdx];
+  if (!currentSlide) return;
   const currentBitmap = bitmaps[currentSlideIdx];
   const currentMotion = resolveSlideMotion(
     currentSlide.motion || settings.motionDefault,
@@ -537,7 +624,7 @@ export function renderExactFrame(
     const nextSlide = activeSlides[nextSlideIdx];
     const nextBitmap = bitmaps[nextSlideIdx];
     const nextMotion = resolveSlideMotion(
-      nextSlide.motion || settings.motionDefault,
+      nextSlide?.motion || settings.motionDefault,
       nextSlideIdx
     );
 
@@ -546,39 +633,56 @@ export function renderExactFrame(
 
     switch (settings.transition) {
       case 'fade': {
-        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
-        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, easedTrans, beatPulseBoost);
+        if (currentBitmap) {
+          drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
+        }
+        if (nextBitmap) {
+          drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, easedTrans, beatPulseBoost);
+        }
         break;
       }
       case 'slide': {
-        ctx.save();
-        ctx.translate(-easedTrans * width, 0);
-        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
-        ctx.restore();
-
-        ctx.save();
-        ctx.translate((1 - easedTrans) * width, 0);
-        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, 1, beatPulseBoost);
-        ctx.restore();
+        if (currentBitmap) {
+          ctx.save();
+          ctx.translate(-easedTrans * width, 0);
+          drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
+          ctx.restore();
+        }
+        if (nextBitmap) {
+          ctx.save();
+          ctx.translate((1 - easedTrans) * width, 0);
+          drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, 1, beatPulseBoost);
+          ctx.restore();
+        }
         break;
       }
       case 'zoom': {
-        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1 - easedTrans, beatPulseBoost);
-        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, easedTrans, beatPulseBoost);
+        if (currentBitmap) {
+          drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1 - easedTrans, beatPulseBoost);
+        }
+        if (nextBitmap) {
+          drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, easedTrans, beatPulseBoost);
+        }
         break;
       }
       case 'wipe': {
-        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, width * easedTrans, height);
-        ctx.clip();
-        drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, 1, beatPulseBoost);
-        ctx.restore();
+        if (currentBitmap) {
+          drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
+        }
+        if (nextBitmap) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, width * easedTrans, height);
+          ctx.clip();
+          drawSlideLayer(ctx, nextBitmap, width, height, nextMotion, 0, settings.fitMode, settings.easing, 1, beatPulseBoost);
+          ctx.restore();
+        }
         break;
       }
       default:
-        drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
+        if (currentBitmap) {
+          drawSlideLayer(ctx, currentBitmap, width, height, currentMotion, slideProgress, settings.fitMode, settings.easing, 1, beatPulseBoost);
+        }
     }
   }
 

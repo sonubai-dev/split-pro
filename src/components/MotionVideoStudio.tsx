@@ -2029,17 +2029,27 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   </div>
                 </div>
 
-                {/* Camera Control (Rendy & Ken Burns Motions) */}
+                {/* Camera Control (Rendy, Handheld Operator & Ken Burns Motions) */}
                 <div className="space-y-1.5">
                   <label className="text-slate-600 dark:text-slate-400 font-medium">Camera Control:</label>
                   <div className="grid grid-cols-5 gap-1 text-[10px]">
                     {(
                       [
                         { id: 'push_in', label: 'Push In' },
+                        { id: 'push_back', label: 'Push Back' },
                         { id: 'slide_left', label: 'Slide L' },
                         { id: 'slide_right', label: 'Slide R' },
                         { id: 'parallax_left', label: 'Parallax L' },
                         { id: 'parallax_right', label: 'Parallax R' },
+                        { id: 'handheld_walk_in', label: 'Walk In' },
+                        { id: 'handheld_walk_back', label: 'Walk Back' },
+                        { id: 'handheld_pan_left', label: 'Hand L' },
+                        { id: 'handheld_pan_right', label: 'Hand R' },
+                        { id: 'handheld_float', label: 'Breathing' },
+                        { id: 'orbit_left', label: 'Orbit L' },
+                        { id: 'orbit_right', label: 'Orbit R' },
+                        { id: 'crash_zoom_in', label: 'Punch In' },
+                        { id: 'random', label: 'Auto Mix' },
                       ] as { id: SlideMotion; label: string }[]
                     ).map((cam) => (
                       <button
@@ -2050,10 +2060,10 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                             prev.map((s, i) => (i === selectedSlideIndex ? { ...s, motion: cam.id } : s))
                           )
                         }
-                        className={`py-1 px-1 rounded-md font-medium cursor-pointer ${
+                        className={`py-1 px-1 rounded-md font-medium cursor-pointer transition-colors ${
                           currentSlide.motion === cam.id
-                            ? 'bg-[#0284C7] text-white font-bold'
-                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            ? 'bg-[#0284C7] text-white font-bold shadow-sm'
+                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#0284C7]/60'
                         }`}
                       >
                         {cam.label}
@@ -2070,17 +2080,32 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     }}
                     className="w-full p-2 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white cursor-pointer"
                   >
-                    <option value="push_in">Push In (Smooth dolly forward)</option>
-                    <option value="slide_left">Slide Left (Lateral glide)</option>
-                    <option value="slide_right">Slide Right (Lateral glide)</option>
-                    <option value="parallax_left">Parallax Left (2.5D depth sweep)</option>
-                    <option value="parallax_right">Parallax Right (2.5D depth sweep)</option>
-                    <option value="zoom_in">Zoom In (Focus inward)</option>
-                    <option value="zoom_out">Zoom Out (Reveal outward)</option>
-                    <option value="pan_left">Pan Left (Cinematic drift)</option>
-                    <option value="pan_right">Pan Right (Cinematic sweep)</option>
-                    <option value="pan_up">Pan Up</option>
-                    <option value="pan_down">Pan Down</option>
+                    <optgroup label="Dolly & Lateral Moves">
+                      <option value="push_in">Push In (Smooth dolly forward)</option>
+                      <option value="push_back">Push Back (Smooth dolly pull-back)</option>
+                      <option value="slide_left">Slide Left (Lateral glide)</option>
+                      <option value="slide_right">Slide Right (Lateral glide)</option>
+                      <option value="parallax_left">Parallax Left (2.5D depth sweep)</option>
+                      <option value="parallax_right">Parallax Right (2.5D depth sweep)</option>
+                    </optgroup>
+                    <optgroup label="Handheld / Real-Person Camera">
+                      <option value="handheld_walk_in">Walk Forward (Handheld push + footsteps)</option>
+                      <option value="handheld_walk_back">Walk Back (Handheld pull-back + footsteps)</option>
+                      <option value="handheld_pan_left">Handheld Pan Left (Natural operator sweep)</option>
+                      <option value="handheld_pan_right">Handheld Pan Right (Natural operator sweep)</option>
+                      <option value="handheld_float">Breathing Handheld (Organic hold & sway)</option>
+                      <option value="orbit_left">Orbit Arc Left (Gimbal curve + tilt)</option>
+                      <option value="orbit_right">Orbit Arc Right (Gimbal curve + tilt)</option>
+                      <option value="crash_zoom_in">Punch In (Fast zoom + damped shake)</option>
+                    </optgroup>
+                    <optgroup label="Classic Ken Burns">
+                      <option value="zoom_in">Zoom In (Focus inward)</option>
+                      <option value="zoom_out">Zoom Out (Reveal outward)</option>
+                      <option value="pan_left">Pan Left (Cinematic drift)</option>
+                      <option value="pan_right">Pan Right (Cinematic sweep)</option>
+                      <option value="pan_up">Pan Up</option>
+                      <option value="pan_down">Pan Down</option>
+                    </optgroup>
                     <option value="random">Random Camera</option>
                     <option value="none">None (Static slide)</option>
                   </select>

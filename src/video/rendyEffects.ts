@@ -26,6 +26,7 @@ export function drawParallaxLayer(
   easing: 'linear' | 'ease-in-out',
   opacity = 1
 ): void {
+  if (!source || !source.width || !source.height) return;
   const eased = applyEasing(progress, easing);
   const dirSign = direction === 'left' ? -1 : 1;
   const baseScale =
