@@ -322,3 +322,94 @@ export async function deleteCloudMotionDraft(uid: string, draftId = 'latest_moti
     return false;
   }
 }
+
+export interface UserApiKeyRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  keyHash: string;
+  active: boolean;
+  scopes: string[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+/**
+ * Generates a cryptographically random `vst_live_...` token in the browser or Node.
+ */
+export function generateApiKeyToken(): string {
+  const bytes = new Uint8Array(24);
+  globalThis.crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `vst_live_${hex}`;
+}
+
+/**
+ * Computes lowercase SHA-256 hex digest of a raw API key token using Web Crypto.
+ */
+export async function hashApiKeyToken(rawToken: string): Promise<string> {
+  const data = new TextEncoder().encode(rawToken.trim());
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Creates a new hashed API key in Firestore (`users/{uid}/apiKeys/{keyId}`) and returns the
+ * raw token ONCE for the user to copy into Claude / Codex / Antigravity / OpenCode.
+ */
+export async function createUserApiKey(
+  uid: string,
+  name: string,
+  scopes: string[] = ['slicer:read', 'drafts:write', 'exports:read']
+): Promise<{ rawToken: string; record: UserApiKeyRecord }> {
+  const rawToken = generateApiKeyToken();
+  const keyHash = await hashApiKeyToken(rawToken);
+  const keyId = `key_${keyHash.slice(0, 16)}`;
+  const cleanName = (name.trim() || 'Automation Key').slice(0, 80);
+  const record: UserApiKeyRecord = {
+    id: keyId,
+    name: cleanName,
+    prefix: `${rawToken.slice(0, 15)}...`,
+    keyHash,
+    active: true,
+    scopes: scopes.slice(0, 10),
+  };
+
+  if (db && uid) {
+    await setDoc(doc(db, 'users', uid, 'apiKeys', keyId), {
+      ...record,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return { rawToken, record };
+}
+
+/**
+ * Lists the signed-in user's API key metadata (never exposes raw tokens).
+ */
+export async function listUserApiKeys(uid: string): Promise<UserApiKeyRecord[]> {
+  if (!db || !uid) return [];
+  try {
+    const snap = await getDocs(collection(db, 'users', uid, 'apiKeys'));
+    return snap.docs.map((d) => d.data() as UserApiKeyRecord);
+  } catch (err) {
+    console.warn('Firestore listUserApiKeys skipped:', err);
+    return [];
+  }
+}
+
+/**
+ * Revokes/deletes an API key from Firestore.
+ */
+export async function revokeUserApiKey(uid: string, keyId: string): Promise<boolean> {
+  if (!db || !uid || !keyId) return false;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'apiKeys', keyId));
+    return true;
+  } catch (err) {
+    console.warn('Firestore revokeUserApiKey skipped:', err);
+    return false;
+  }
+}

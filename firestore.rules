@@ -58,6 +58,19 @@ rules_version = '2';
 //   - namingPrefix: string (optional, <= 120 chars)
 //   - updatedAt: timestamp (required)
 //
+// Collection: /users/{userId}/apiKeys/{keyId}
+// Document ID: Key identifier (keyId)
+// Access: Owner-only read/create/update/delete.
+// Fields:
+//   - id: string (required, immutable, 1..128 chars, must equal keyId)
+//   - name: string (required, 1..80 chars)
+//   - prefix: string (required, 8..24 chars)
+//   - keyHash: string (required, immutable, exactly 64 hex chars)
+//   - active: bool (required)
+//   - scopes: list (required, <= 10 strings, each 1..64 chars)
+//   - createdAt: timestamp (required, immutable after create)
+//   - updatedAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -154,6 +167,22 @@ service cloud.firestore {
     // Validate output format enum value.
     function isValidOutputFormat(value) {
       return value in ['png', 'jpeg', 'webp'];
+    }
+
+    // Validate that a scopes list has <= 10 elements and each element is a bounded string.
+    function isValidScopeList(scopes) {
+      return scopes is list &&
+             scopes.size() <= 10 &&
+             (scopes.size() <= 0 || isValidString(scopes[0], 1, 64)) &&
+             (scopes.size() <= 1 || isValidString(scopes[1], 1, 64)) &&
+             (scopes.size() <= 2 || isValidString(scopes[2], 1, 64)) &&
+             (scopes.size() <= 3 || isValidString(scopes[3], 1, 64)) &&
+             (scopes.size() <= 4 || isValidString(scopes[4], 1, 64)) &&
+             (scopes.size() <= 5 || isValidString(scopes[5], 1, 64)) &&
+             (scopes.size() <= 6 || isValidString(scopes[6], 1, 64)) &&
+             (scopes.size() <= 7 || isValidString(scopes[7], 1, 64)) &&
+             (scopes.size() <= 8 || isValidString(scopes[8], 1, 64)) &&
+             (scopes.size() <= 9 || isValidString(scopes[9], 1, 64));
     }
 
     // ===============================================================
@@ -271,6 +300,37 @@ service cloud.firestore {
              data.updatedAt is timestamp;
     }
 
+    function isValidApiKey(data, keyId) {
+      return hasOnlyAllowedFields([
+               'id',
+               'name',
+               'prefix',
+               'keyHash',
+               'active',
+               'scopes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'id',
+               'name',
+               'prefix',
+               'keyHash',
+               'active',
+               'scopes',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidString(data.id, 1, 128) && data.id == keyId &&
+             isValidString(data.name, 1, 80) &&
+             isValidString(data.prefix, 8, 24) &&
+             data.keyHash is string && data.keyHash.matches("^[0-9a-fA-F]{64}$") &&
+             data.active is bool &&
+             isValidScopeList(data.scopes) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -331,6 +391,20 @@ service cloud.firestore {
         allow update: if isOwner(userId) &&
                          settingId == 'editor' &&
                          isValidEditorSettings(request.resource.data);
+
+        allow delete: if isOwner(userId);
+      }
+
+      // 5. User API Keys (hashed tokens only; strictly owner-only)
+      match /apiKeys/{keyId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidApiKey(request.resource.data, keyId);
+
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['id', 'keyHash', 'createdAt']) &&
+                         isValidApiKey(request.resource.data, keyId);
 
         allow delete: if isOwner(userId);
       }

@@ -16,6 +16,7 @@ import {
   Film,
   MoreHorizontal,
   ArrowRight,
+  Key,
 } from 'lucide-react';
 
 interface AppHeaderProps {
@@ -36,6 +37,7 @@ interface AppHeaderProps {
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
+  onOpenApiKeys?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -51,6 +53,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   user,
   onOpenAuth,
   onSignOut,
+  onOpenApiKeys,
 }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isUtilitiesMenuOpen, setIsUtilitiesMenuOpen] = useState(false);
@@ -183,6 +186,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                   <Keyboard className="w-3.5 h-3.5 text-slate-400" />
                   <span>Keyboard Shortcuts</span>
                 </button>
+
+                {onOpenApiKeys && (
+                  <button
+                    type="button"
+                    onClick={onOpenApiKeys}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer font-medium"
+                  >
+                    <Key className="w-3.5 h-3.5 text-[#E05D26]" />
+                    <span>MCP & API Keys</span>
+                  </button>
+                )}
 
                 {/* PWA Install */}
                 {canInstall && (

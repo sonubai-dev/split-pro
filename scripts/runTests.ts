@@ -813,6 +813,43 @@ async function main() {
     details: motionGuardDetails,
   });
 
+  // Test 32: Local Stdio MCP Server & Hashed API Key Token Lifecycle
+  let mcpLocalPassed = false;
+  let mcpLocalDetails = 'Failed';
+  try {
+    const mcpMod = await import('../mcp-server/index');
+    const fsMod = await import('../src/lib/firestoreService');
+
+    const rawToken = fsMod.generateApiKeyToken();
+    const webHash = await fsMod.hashApiKeyToken(rawToken);
+    const nodeHash = mcpMod.hashApiKey(rawToken);
+
+    const server = mcpMod.createVistaroMcpServer(async () => ({
+      db: null,
+      uid: 'mcp_test_user',
+      mode: 'local-offline',
+    }));
+
+    mcpLocalPassed =
+      rawToken.startsWith('vst_live_') &&
+      webHash.length === 64 &&
+      webHash === nodeHash &&
+      Boolean(server) &&
+      typeof server.connect === 'function';
+
+    mcpLocalDetails = `tokenPrefix=${rawToken.slice(0, 13)}, hashMatch=${webHash === nodeHash}, serverReady=${Boolean(server)}`;
+  } catch (e: any) {
+    mcpLocalDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Local Stdio MCP Server & Hashed API Key Contract',
+    category: 'API',
+    passed: mcpLocalPassed,
+    durationMs: 2,
+    details: mcpLocalDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {

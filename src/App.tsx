@@ -37,6 +37,9 @@ const RecentExportsDrawer = lazy(() =>
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
 );
+const ApiKeysModal = lazy(() =>
+  import('./components/ApiKeysModal').then((m) => ({ default: m.ApiKeysModal }))
+);
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-[#FAFAFA] dark:bg-[#0A0A0A]">
@@ -83,6 +86,7 @@ export default function App() {
   // Modal & cloud-synced exports state (localStorage/IndexedDB for guests, Firestore when signed in)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isRecentExportsOpen, setIsRecentExportsOpen] = useState(false);
+  const [isApiKeysOpen, setIsApiKeysOpen] = useState(false);
   const { recentExports, addRecentExport, clearRecentExports } = useRecentExports(user?.uid);
 
   // Sync user editor theme preference with Firestore when signed in
@@ -399,6 +403,7 @@ export default function App() {
         }
         onOpenAuth={() => setIsAuthOpen(true)}
         onSignOut={logOut}
+        onOpenApiKeys={() => setIsApiKeysOpen(true)}
       />
 
       <main className="flex-1 flex flex-col">
@@ -540,6 +545,14 @@ export default function App() {
           onClose={() => setIsRecentExportsOpen(false)}
           recentExports={recentExports}
           onClear={clearRecentExports}
+        />
+
+        <ApiKeysModal
+          isOpen={isApiKeysOpen}
+          onClose={() => setIsApiKeysOpen(false)}
+          userId={user?.uid}
+          onOpenAuth={() => setIsAuthOpen(true)}
+          onToast={addToast}
         />
 
         <ToastContainer toasts={toasts} onRemove={removeToast} />
