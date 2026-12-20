@@ -36,17 +36,21 @@ async function main() {
   });
 
   const firebaseJson = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase.json'), 'utf8'));
-  const noFirestoreConfig = !('firestore' in firebaseJson) && Boolean(firebaseJson.hosting);
+  const hasFirestoreAndHosting =
+    Boolean(firebaseJson.firestore?.rules) &&
+    Boolean(firebaseJson.firestore?.indexes) &&
+    Boolean(firebaseJson.hosting?.public) &&
+    Array.isArray(firebaseJson.hosting?.headers);
   suite.results.push({
     testNumber: suite.results.length + 1,
-    name: 'Firebase Config Static Hosting Only (Zero Firestore Rules/Indexes)',
+    name: 'Firebase Config Includes Firestore Rules, Indexes & Hardened Hosting',
     category: 'Security',
-    passed: noFirestoreConfig,
+    passed: hasFirestoreAndHosting,
     durationMs: 0.1,
-    details: `keys=${Object.keys(firebaseJson).join(',')}`,
+    details: `rules=${firebaseJson.firestore?.rules}, indexes=${firebaseJson.firestore?.indexes}, headers=${firebaseJson.hosting?.headers?.length ?? 0}`,
   });
 
-  // Verify zero ws://localhost or /api/ fetches remain in frontend source
+  // Verify zero ws://localhost probes remain in frontend source (no Chrome device-permission prompt)
   const srcFiles: string[] = [];
   const walkSrc = (dir: string) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -61,13 +65,12 @@ async function main() {
     return (
       content.includes('ws://localhost') ||
       content.includes('http://localhost:3001') ||
-      content.includes('http://localhost:3002') ||
-      content.includes('firebase/firestore')
+      content.includes('http://localhost:3002')
     );
   });
   suite.results.push({
     testNumber: suite.results.length + 1,
-    name: 'Zero Localhost WebSocket Probes or Firestore Imports in src/',
+    name: 'Zero Localhost WebSocket Probes in src/ (No Device Permission Prompt)',
     category: 'Security',
     passed: offendingFiles.length === 0,
     durationMs: 0.5,
@@ -630,13 +633,61 @@ async function main() {
     );
     const wideClasses = getPreviewContainerClasses?.('16:9');
     const tallClasses = getPreviewContainerClasses?.('9:16');
-    const authOnlyOk =
+    const fsService = await import('../src/lib/firestoreService');
+    const cleanExport = fsService.sanitizeExportForFirestore({
+      id: 'exp_1',
+      filename: 'a'.repeat(300),
+      timestamp: -5,
+      count: 999,
+      thumbnails: ['data:image/png;base64,huge'],
+      slices: [{ index: 1, name: 's1.png', width: 1080, height: 1350 }],
+    });
+    const cleanDraft = fsService.sanitizeDraftForFirestore({
+      version: 1,
+      savedAt: 1700000000,
+      settings: {
+        aspectRatio: '9:16',
+        resolution: '1080p',
+        fps: 30,
+        durationPerSlide: 3,
+        motionDefault: 'push_in',
+        transition: 'fade',
+        transitionDuration: 0.5,
+        easing: 'ease-in-out',
+        fitMode: 'cover',
+      },
+      slides: [
+        {
+          id: 'slide_1',
+          name: 'Slide 1',
+          width: 1080,
+          height: 1920,
+          motion: 'handheld_walk_in',
+          included: true,
+        },
+      ],
+    });
+    const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+    const indexesPath = path.resolve(process.cwd(), 'firestore.indexes.json');
+    const rulesExist = fs.existsSync(rulesPath) && fs.existsSync(indexesPath);
+    const rulesText = rulesExist ? fs.readFileSync(rulesPath, 'utf8') : '';
+    const rulesStrictOk =
+      rulesText.includes("rules_version = '2'") &&
+      rulesText.includes('allow read, write: if false');
+
+    const backendOk =
       typeof (firebaseMod as any).signInWithGoogle === 'function' &&
       typeof (firebaseMod as any).logOut === 'function' &&
-      !('db' in firebaseMod);
+      'db' in firebaseMod &&
+      cleanExport.filename.length <= 240 &&
+      cleanExport.count === 500 &&
+      !('thumbnails' in cleanExport) &&
+      cleanDraft.version === 1 &&
+      !('blob' in cleanDraft.slides[0]) &&
+      rulesStrictOk;
 
     reviewFixPassed =
-      authOnlyOk &&
+      backendOk &&
       Boolean(fallbackJson) &&
       invalidSettingsParsed === null &&
       Array.isArray(unusedBlobs) &&
@@ -647,13 +698,13 @@ async function main() {
       typeof tallClasses === 'string' &&
       tallClasses.includes('aspect-[9/16]');
 
-    reviewFixDetails = `authOnly=${authOnlyOk}, fallbackWritten=${Boolean(fallbackJson)}, unused=[${unusedBlobs?.join(',') ?? ''}]`;
+    reviewFixDetails = `backendOk=${backendOk}, rulesStrict=${rulesStrictOk}, fallbackWritten=${Boolean(fallbackJson)}, unused=[${unusedBlobs?.join(',') ?? ''}]`;
   } catch (e: any) {
     reviewFixDetails = e?.message || 'error';
   }
   suite.results.push({
     testNumber: suite.results.length + 1,
-    name: 'Client-Only Resilience: Firebase Auth-Only, IDB Fallback, Blob GC & SafeZone Aspect',
+    name: 'Firebase Backend Resilience: Auth+Firestore Sanitizers, Rules, IDB Fallback & Blob GC',
     category: 'Security',
     passed: reviewFixPassed,
     durationMs: 1,

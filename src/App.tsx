@@ -13,6 +13,7 @@ import { PanelSlice, ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
 import { createAndDownloadBatchZip } from './lib/exportUtils';
 import { AppView, parseViewFromHash, viewToHash } from './lib/viewRouter';
+import { syncEditorSettingsToCloud, fetchCloudEditorSettings } from './lib/firestoreService';
 
 // Lazy-loaded Views and Modals
 const MotionVideoStudio = lazy(() =>
@@ -79,10 +80,30 @@ export default function App() {
     logOut,
   } = useAuth();
 
-  // Modal & local exports state
+  // Modal & cloud-synced exports state (localStorage/IndexedDB for guests, Firestore when signed in)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isRecentExportsOpen, setIsRecentExportsOpen] = useState(false);
-  const { recentExports, addRecentExport, clearRecentExports } = useRecentExports();
+  const { recentExports, addRecentExport, clearRecentExports } = useRecentExports(user?.uid);
+
+  // Sync user editor theme preference with Firestore when signed in
+  useEffect(() => {
+    if (!user?.uid) return;
+    let cancelled = false;
+    fetchCloudEditorSettings(user.uid).then((cloudSettings) => {
+      if (cancelled || !cloudSettings) return;
+      if (cloudSettings.theme === 'dark' || cloudSettings.theme === 'light') {
+        setTheme(cloudSettings.theme);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    void syncEditorSettingsToCloud(user.uid, { theme });
+  }, [user?.uid, theme]);
 
   // View routing synced with URL hash: 'home' | 'slicer' | 'video'
   const [currentView, setCurrentView] = useState<AppView>(() =>
@@ -412,6 +433,7 @@ export default function App() {
               initialVideoUrl={null}
               onToast={addToast}
               onExportSuccess={handleExportSuccess}
+              userId={user?.uid}
             />
           )}
 

@@ -73,6 +73,7 @@ import {
   loadMotionDraft,
   clearMotionDraft,
 } from '../video/draftStorage';
+import { syncMotionDraftToCloud } from '../lib/firestoreService';
 import {
   reorderArrayItem,
   getSlideStartTimesSec,
@@ -136,6 +137,7 @@ interface MotionVideoStudioProps {
   initialVideoUrl?: string | null;
   onToast: (title: string, desc?: string, type?: 'success' | 'info' | 'warning' | 'error') => void;
   onExportSuccess?: (info: { filename: string; count: number; mode?: string; resolution?: string }) => void;
+  userId?: string | null;
 }
 
 export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
@@ -146,6 +148,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
   initialVideoUrl,
   onToast,
   onExportSuccess,
+  userId,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -343,7 +346,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
       if (slides.length > 0) {
         const { audio: audioCfg, slides: _s, ...serialSettings } = settings;
-        void saveMotionDraft({
+        const draftPayload: MotionDraftSnapshot = {
           version: 1,
           savedAt: Date.now(),
           settings: { ...serialSettings, audioName: audioCfg?.name },
@@ -361,7 +364,11 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             included: s.included,
             blob: s.blob,
           })),
-        });
+        };
+        void saveMotionDraft(draftPayload);
+        if (userId) {
+          void syncMotionDraftToCloud(userId, draftPayload);
+        }
       }
     }, 350);
     historyDebounceRef.current = timer;
@@ -370,7 +377,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
       clearTimeout(timer);
       historyDebounceRef.current = null;
     };
-  }, [slides, settings]);
+  }, [slides, settings, userId]);
 
   // Garbage-collect blob URLs no longer referenced by active slides, audio, or Undo/Redo stack
   useEffect(() => {

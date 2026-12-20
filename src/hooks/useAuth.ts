@@ -9,18 +9,26 @@ import {
   logOut as fbLogOut,
   resetPassword as fbResetPassword,
 } from '../lib/firebase';
+import {
+  ensureUserProfile,
+  subscribeUserProfile,
+  CloudUserProfile,
+} from '../lib/firestoreService';
 
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   photoURL: string;
+  totalExports?: number;
+  theme?: 'light' | 'dark';
 }
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(hasFirebaseAuthConfig);
+  const [cloudSynced, setCloudSynced] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,21 +37,76 @@ export function useAuth() {
       return;
     }
 
+    let profileUnsub: (() => void) | null = null;
+
     const authUnsub = onAuthStateChanged(
       auth,
       (currentUser) => {
+        if (profileUnsub) {
+          profileUnsub();
+          profileUnsub = null;
+        }
+
         setUser(currentUser);
         setLoading(false);
 
         if (currentUser) {
+          // Immediately expose auth profile so UI never blocks waiting for Firestore
           setUserProfile({
             uid: currentUser.uid,
             email: currentUser.email || '',
             displayName: currentUser.displayName || 'Creator',
             photoURL: currentUser.photoURL || '',
           });
+
+          const savedTheme =
+            typeof window !== 'undefined' &&
+            localStorage.getItem('precision_split_theme') === 'dark'
+              ? 'dark'
+              : 'light';
+
+          // Ensure profile exists in Firestore and subscribe to live updates
+          ensureUserProfile(currentUser, savedTheme)
+            .then((cloud: CloudUserProfile | null) => {
+              if (cloud) {
+                setCloudSynced(true);
+                setUserProfile((prev) => ({
+                  uid: currentUser.uid,
+                  email: cloud.email || prev?.email || currentUser.email || '',
+                  displayName: cloud.displayName || prev?.displayName || currentUser.displayName || 'Creator',
+                  photoURL: cloud.photoURL || prev?.photoURL || currentUser.photoURL || '',
+                  totalExports: cloud.totalExports ?? 0,
+                  theme: cloud.theme,
+                }));
+              }
+            })
+            .catch((err) => {
+              console.warn('Firestore profile bootstrap skipped:', err);
+              setCloudSynced(false);
+            });
+
+          profileUnsub = subscribeUserProfile(
+            currentUser.uid,
+            (cloud) => {
+              if (cloud) {
+                setCloudSynced(true);
+                setUserProfile({
+                  uid: currentUser.uid,
+                  email: cloud.email || currentUser.email || '',
+                  displayName: cloud.displayName || currentUser.displayName || 'Creator',
+                  photoURL: cloud.photoURL || currentUser.photoURL || '',
+                  totalExports: cloud.totalExports ?? 0,
+                  theme: cloud.theme,
+                });
+              }
+            },
+            () => {
+              setCloudSynced(false);
+            }
+          );
         } else {
           setUserProfile(null);
+          setCloudSynced(false);
         }
       },
       (err) => {
@@ -53,7 +116,10 @@ export function useAuth() {
       }
     );
 
-    return () => authUnsub();
+    return () => {
+      authUnsub();
+      if (profileUnsub) profileUnsub();
+    };
   }, []);
 
   const signInWithGoogle = async () => {
@@ -110,6 +176,7 @@ export function useAuth() {
     user,
     userProfile,
     loading,
+    cloudSynced,
     error,
     signInWithGoogle,
     signInWithEmail,

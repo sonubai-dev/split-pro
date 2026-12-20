@@ -264,7 +264,7 @@ export function runSeniorEngineeringAudit(): {
   });
 
   // -------------------------------------------------------------
-  // Test 11: Firebase Auth-Only Exports Contract
+  // Test 11: Firebase Auth & Firestore Backend Exports Contract
   // -------------------------------------------------------------
   const t11Start = performance.now();
   const hasAuthHelpers =
@@ -273,33 +273,34 @@ export function runSeniorEngineeringAudit(): {
     typeof firebaseAuthModule.signInWithEmail === 'function' &&
     typeof firebaseAuthModule.resetPassword === 'function' &&
     typeof firebaseAuthModule.logOut === 'function' &&
-    typeof firebaseAuthModule.hasFirebaseAuthConfig === 'boolean';
+    typeof firebaseAuthModule.hasFirebaseAuthConfig === 'boolean' &&
+    typeof firebaseAuthModule.hasFirebaseConfig === 'boolean';
   results.push({
     testNumber: 11,
-    name: 'Firebase Auth-Only Helpers Exported',
+    name: 'Firebase Auth & Config Helpers Exported',
     category: 'Security',
     passed: hasAuthHelpers,
     durationMs: +(performance.now() - t11Start).toFixed(2),
-    details: `Auth exports verified (hasFirebaseAuthConfig=${firebaseAuthModule.hasFirebaseAuthConfig})`,
+    details: `Auth exports verified (hasFirebaseConfig=${firebaseAuthModule.hasFirebaseConfig})`,
   });
 
   // -------------------------------------------------------------
-  // Test 12: Zero Database & Zero Backend Symbols in Client Auth Module
+  // Test 12: Firestore Singleton Exported (Zero Credit/Admin Legacy Helpers)
   // -------------------------------------------------------------
   const t12Start = performance.now();
   const exportedKeys = Object.keys(firebaseAuthModule);
-  const noDbOrCredits =
-    !exportedKeys.includes('db') &&
+  const firestoreBackendOk =
+    exportedKeys.includes('db') &&
     !exportedKeys.includes('getUserCredits') &&
     !exportedKeys.includes('syncCreditsToFirestore') &&
     !exportedKeys.includes('isUserSuperAdmin');
   results.push({
     testNumber: 12,
-    name: 'Zero Firestore Database or Credit Helpers in firebase.ts',
+    name: 'Firestore db Exported Without Legacy Credit/Admin Globals',
     category: 'Security',
-    passed: noDbOrCredits,
+    passed: firestoreBackendOk,
     durationMs: +(performance.now() - t12Start).toFixed(2),
-    details: `firebase.ts strictly auth-only (exports=${exportedKeys.join(',')})`,
+    details: `firebase.ts exports=${exportedKeys.join(',')}`,
   });
 
   // -------------------------------------------------------------
