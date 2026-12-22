@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { X, ChevronLeft, ChevronRight, Download, Smartphone, Sparkles, Check } from 'lucide-react';
 import { PanelSlice, LoadedImage } from '../types';
 
@@ -44,7 +44,7 @@ export const SwipePreviewModal: React.FC<SwipePreviewModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800/80 bg-slate-900/60">
           <div className="flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-[#E05D26]" />
+            <Smartphone className="w-4 h-4 text-[#10B981]" />
             <span className="text-xs font-bold text-white tracking-wide uppercase">
               Instagram Carousel Swipe Preview
             </span>
@@ -65,14 +65,14 @@ export const SwipePreviewModal: React.FC<SwipePreviewModalProps> = ({
             {/* Mock Instagram Header */}
             <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800/60 bg-[#0B0E14]">
               <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-500 to-[#E05D26] p-0.5">
+                <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-amber-500 to-[#10B981] p-0.5">
                   <div className="w-full h-full rounded-full bg-black flex items-center justify-center text-[8px] font-bold text-white">
                     V
                   </div>
                 </div>
                 <span className="text-[11px] font-semibold text-white">vistaro.studio</span>
               </div>
-              <span className="text-[10px] font-mono text-[#E05D26] font-bold">
+              <span className="text-[10px] font-mono text-[#10B981] font-bold">
                 {currentIndex + 1} / {panels.length}
               </span>
             </div>
@@ -87,7 +87,7 @@ export const SwipePreviewModal: React.FC<SwipePreviewModalProps> = ({
                 />
               ) : (
                 <div className="flex flex-col items-center gap-2 text-slate-500 text-xs">
-                  <div className="w-6 h-6 border-2 border-[#E05D26] border-t-transparent rounded-full animate-spin" />
+                  <div className="w-6 h-6 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin" />
                   <span>Loading Panel {currentIndex + 1}...</span>
                 </div>
               )}
@@ -129,7 +129,7 @@ export const SwipePreviewModal: React.FC<SwipePreviewModalProps> = ({
                   onClick={() => setCurrentIndex(i)}
                   className={`cursor-pointer transition-all rounded-full ${
                     i === currentIndex
-                      ? 'w-4 h-1.5 bg-[#E05D26]'
+                      ? 'w-4 h-1.5 bg-[#10B981]'
                       : 'w-1.5 h-1.5 bg-slate-700 hover:bg-slate-500'
                   }`}
                 />
@@ -164,7 +164,7 @@ export const SwipePreviewModal: React.FC<SwipePreviewModalProps> = ({
                 onDownloadAll();
                 onClose();
               }}
-              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold text-white bg-[#E05D26] hover:bg-[#C94E1B] transition-all cursor-pointer shadow-xs active:scale-95"
+              className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold text-white bg-[#10B981] hover:bg-[#059669] transition-all cursor-pointer shadow-xs active:scale-95"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download ZIP</span>

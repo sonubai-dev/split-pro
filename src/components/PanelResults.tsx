@@ -37,6 +37,9 @@ interface PanelResultsProps {
   onRenamePanel: (id: string, newName: string) => void;
   onGenerate: () => void;
   onCloseMobile?: () => void;
+  excludedPanelIds?: Set<string>;
+  onToggleExcludePanel?: (id: string) => void;
+  canvasTheme?: 'dark' | 'light';
 }
 
 export const PanelResults: React.FC<PanelResultsProps> = ({
@@ -56,6 +59,9 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
   onRenamePanel,
   onGenerate,
   onCloseMobile,
+  excludedPanelIds,
+  onToggleExcludePanel,
+  canvasTheme = 'dark',
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState<string>('');
@@ -114,45 +120,47 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
       (p) => (p.outputWidth && p.outputWidth >= 2600) || (p.outputHeight && p.outputHeight >= 2600)
     );
 
+  const isDarkPanel = canvasTheme === 'dark';
+
   return (
-    <div className="w-full h-full flex flex-col justify-between bg-white dark:bg-[#0A0A0B] border-l border-gray-200 dark:border-[#1F2937] overflow-y-auto text-gray-700 dark:text-gray-300 transition-colors">
+    <div
+      className={`w-full h-full flex flex-col justify-between overflow-y-auto transition-colors border-l ${
+        isDarkPanel
+          ? 'bg-[#07221B] border-[#10B981]/20 text-[#F4F9F6]'
+          : 'bg-white border-[#D9EAE2] text-[#062C22]'
+      }`}
+    >
       {/* Top Header */}
-      <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-[#1F2937] bg-white/90 dark:bg-[#0A0A0B]/90 backdrop-blur-md sticky top-0 z-10">
+      <div
+        className={`p-4 border-b backdrop-blur-md sticky top-0 z-10 ${
+          isDarkPanel
+            ? 'bg-[#07221B]/95 border-[#10B981]/20'
+            : 'bg-white/95 border-[#D9EAE2]'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2">
-            <h3 className="font-semibold text-xs tracking-wider text-gray-900 dark:text-white uppercase font-mono">PANEL EXPORTS</h3>
+            <h3 className="font-bold text-xs tracking-wider uppercase font-mono">
+              PANEL EXPORTS
+            </h3>
             {panels.length > 0 && (
-              <>
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium flex items-center gap-1 border ${
-                    is8K
-                      ? 'bg-amber-50 dark:bg-amber-950/40 text-[#E05D26] border-amber-300 dark:border-amber-800/50'
-                      : is4K
-                      ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/50'
-                      : 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800/50'
-                  }`}
-                >
-                  <Sparkles className="w-3 h-3" />
-                  {is8K ? '8K ULTRA' : is4K ? '4K UHD' : 'HD READY'}
-                </span>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 hidden sm:inline-block">
-                  SHARP & CLEAR
-                </span>
-              </>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#00E676]/15 text-[#10B981] border border-[#10B981]/30">
+                {is8K ? '8K' : is4K ? '4K' : 'HD'} · {panels.filter((p) => !excludedPanelIds?.has(p.id)).length}/{panels.length}
+              </span>
             )}
           </div>
 
           <div className="flex items-center gap-2">
             {panels.length > 0 && (
-              <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400">
-                EST: {formatBytes(totalBytes)}
+              <span className={`text-[11px] font-mono ${isDarkPanel ? 'text-[#8FB0A3]' : 'text-[#4A6B5E]'}`}>
+                {formatBytes(totalBytes)}
               </span>
             )}
             {onCloseMobile && (
               <button
                 type="button"
                 onClick={onCloseMobile}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-700 dark:text-gray-300 font-medium text-xs transition-colors border border-gray-300 dark:border-[#374151]"
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#041812] text-[#F4F9F6] font-medium text-xs border border-[#10B981]/25 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>Canvas</span>
@@ -163,107 +171,109 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
 
         {/* Global Export Actions */}
         {panels.length > 0 ? (
-          <div className="grid grid-cols-4 gap-1.5 mt-3">
+          <div className="grid grid-cols-2 gap-1.5 mt-2.5">
             <button
               type="button"
               onClick={onDownloadZip}
-              className={`flex items-center justify-center gap-1 py-2 px-1.5 rounded text-xs font-semibold shadow-xs transition-all active:scale-[0.98] ${
-                is8K
-                  ? 'bg-[#E05D26] hover:bg-[#C94E1B] text-white'
-                  : 'bg-amber-500 hover:bg-amber-600 text-black'
-              }`}
-              title={`Download ${is8K ? '8K Ultra-HD' : is4K ? '4K Ultra-HD' : ''} ZIP archive with all panels`}
+              className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold bg-[#00E676] hover:bg-[#10B981] text-[#041812] shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+              title="Download ZIP archive of selected panels"
             >
               <FileArchive className="w-3.5 h-3.5" />
-              <span>{is8K ? '8K ZIP' : is4K ? '4K ZIP' : 'ZIP'}</span>
+              <span>Export .ZIP</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onDownloadPdf}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold border transition-colors active:scale-[0.98] cursor-pointer ${
+                isDarkPanel
+                  ? 'bg-[#041812] hover:bg-[#10B981]/15 text-[#F4F9F6] border-[#10B981]/30'
+                  : 'bg-[#F4F9F6] hover:bg-[#10B981]/15 text-[#062C22] border-[#D9EAE2]'
+              }`}
+              title="Download LinkedIn PDF Carousel"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#10B981]" />
+              <span>LinkedIn PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onDownloadAll}
+              className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                isDarkPanel
+                  ? 'bg-[#041812]/60 hover:bg-[#041812] text-[#8FB0A3] hover:text-white border-[#10B981]/20'
+                  : 'bg-white hover:bg-[#F4F9F6] text-[#4A6B5E] border-[#D9EAE2]'
+              }`}
+              title="Download all panels as separate PNGs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>All PNGs</span>
             </button>
 
             {onOpenVideo && (
               <button
                 type="button"
                 onClick={onOpenVideo}
-                className="flex items-center justify-center gap-1 py-2 px-1.5 rounded text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all active:scale-[0.98]"
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                  isDarkPanel
+                    ? 'bg-[#041812]/60 hover:bg-[#041812] text-[#00E676] border-[#10B981]/25'
+                    : 'bg-white hover:bg-[#F4F9F6] text-[#062C22] border-[#D9EAE2]'
+                }`}
                 title="Animate sliced panels directly in Motion Video Studio"
               >
-                <Film className="w-3.5 h-3.5" />
-                <span>Animate</span>
+                <Film className="w-3.5 h-3.5 text-[#10B981]" />
+                <span>Motion Reel</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onDownloadPdf}
-              className="flex items-center justify-center gap-1 py-2 px-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-[#374151] hover:border-blue-500/50 transition-colors active:scale-[0.98]"
-              title="Download multi-page PDF document"
-            >
-              <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <span>PDF</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onDownloadAll}
-              className="flex items-center justify-center gap-1 py-2 px-1.5 rounded text-xs font-medium bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-[#374151] hover:border-blue-500/50 transition-colors active:scale-[0.98]"
-              title="Download all panels as separate files"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>All</span>
-            </button>
           </div>
         ) : (
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Generate panels to slice and export full-resolution assets.
+          <p className={`text-xs ${isDarkPanel ? 'text-[#8FB0A3]' : 'text-[#4A6B5E]'}`}>
+            Generating live slice previews...
           </p>
         )}
 
         {/* Batch Export Card for Multi-image */}
         {batchCount && batchCount > 1 && onBatchDownloadZip && (
-          <div className="mt-3 p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex flex-col gap-2">
+          <div className="mt-3 p-2.5 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30 flex flex-col gap-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+              <span className="text-xs font-semibold flex items-center gap-1.5 text-[#10B981]">
+                <Sparkles className="w-3.5 h-3.5" />
                 Batch Mode ({batchCount} Images)
               </span>
-              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200">
+              <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-[#00E676]/20 text-[#00E676]">
                 Single ZIP
               </span>
             </div>
-            <p className="text-[11px] text-blue-700 dark:text-blue-300/80 leading-snug">
-              Slice all {batchCount} images with current settings and download all panels in one organized ZIP.
-            </p>
             <button
               type="button"
               onClick={onBatchDownloadZip}
               disabled={isGenerating}
-              className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold bg-[#00E676] hover:bg-[#10B981] text-[#041812] shadow-sm transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
             >
               <FileArchive className="w-3.5 h-3.5" />
-              <span>Export All {batchCount} Images to Single ZIP</span>
+              <span>Export All {batchCount} Images to ZIP</span>
             </button>
           </div>
         )}
       </div>
 
       {/* Main List Area */}
-      <div className="p-4 sm:p-5 flex-1 space-y-3">
+      <div className="p-3.5 flex-1 space-y-2.5">
         {panels.length === 0 ? (
-          <div className="py-12 px-4 rounded-lg border border-dashed border-gray-300 dark:border-[#1F2937] bg-gray-50 dark:bg-[#111827]/30 text-center flex flex-col items-center justify-center">
-            <div className="w-10 h-10 rounded-md bg-gray-200 dark:bg-[#1F2937] text-gray-500 dark:text-gray-400 flex items-center justify-center mb-3 border border-gray-300 dark:border-[#374151]">
-              <Layers className="w-5 h-5" />
+          <div className="py-10 px-4 rounded-xl border border-dashed border-[#10B981]/30 text-center flex flex-col items-center justify-center">
+            <div className="w-9 h-9 rounded-lg bg-[#10B981]/15 text-[#00E676] flex items-center justify-center mb-2.5">
+              <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
             </div>
-            <h4 className="text-sm font-medium text-gray-900 dark:text-white mb-1">
-              No Panels Generated Yet
+            <h4 className="text-xs font-semibold mb-1">
+              {isGenerating ? 'Slicing Live Panels...' : 'Ready to Slice'}
             </h4>
-            <p className="text-xs text-gray-500 dark:text-gray-400 max-w-[220px] mb-4">
-              Configure your split settings on the left and trigger slice generation.
-            </p>
             <button
               type="button"
               onClick={onGenerate}
               disabled={isGenerating}
-              className="px-3.5 py-2 rounded text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors"
+              className="mt-2 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#00E676] hover:bg-[#10B981] text-[#041812] transition-colors cursor-pointer"
             >
-              {isGenerating ? 'Processing...' : 'Generate Panels'}
+              {isGenerating ? 'Slicing...' : 'Refresh Panels'}
             </button>
           </div>
         ) : (
@@ -277,6 +287,7 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
               {panels.map((panel, idx) => {
                 const isSelected = selectedPanelId === panel.id;
                 const isEditing = editingId === panel.id;
+                const isExcluded = excludedPanelIds?.has(panel.id) ?? false;
 
                 return (
                   <div
@@ -286,19 +297,38 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                     onDragOver={(e) => handleDragOver(e, idx)}
                     onDragEnd={handleDragEnd}
                     onClick={() => onSelectPanel(panel.id)}
-                    className={`group relative p-2.5 rounded-md border transition-all cursor-pointer ${
+                    className={`group relative p-2.5 rounded-xl border transition-all cursor-pointer ${
+                      isExcluded ? 'opacity-45' : ''
+                    } ${
                       isSelected
-                        ? 'bg-blue-50 dark:bg-blue-950/30 border-blue-500/80 shadow-[0_0_12px_rgba(59,130,246,0.15)]'
-                        : 'bg-gray-50 dark:bg-[#111827]/70 border-gray-200 dark:border-[#1F2937] hover:border-gray-300 dark:hover:border-[#374151] hover:bg-gray-100 dark:hover:bg-[#111827]'
+                        ? isDarkPanel
+                          ? 'bg-[#00E676]/10 border-[#00E676] shadow-[0_0_12px_rgba(0,230,118,0.18)]'
+                          : 'bg-[#10B981]/10 border-[#10B981]'
+                        : isDarkPanel
+                        ? 'bg-[#041812]/80 border-[#10B981]/18 hover:border-[#10B981]/50'
+                        : 'bg-[#F4F9F6] border-[#D9EAE2] hover:border-[#10B981]'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
+                      {onToggleExcludePanel && (
+                        <input
+                          type="checkbox"
+                          checked={!isExcluded}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            onToggleExcludePanel(panel.id);
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          title={isExcluded ? 'Include panel in export' : 'Exclude panel from export'}
+                          className="rounded accent-[#00E676] cursor-pointer shrink-0"
+                        />
+                      )}
                       {/* Drag Handle */}
                       <div
-                        className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 cursor-grab active:cursor-grabbing p-0.5"
+                        className="text-[#8FB0A3] hover:text-white cursor-grab active:cursor-grabbing p-0.5"
                         title="Drag to reorder"
                       >
-                        <GripVertical className="w-4 h-4" />
+                        <GripVertical className="w-3.5 h-3.5" />
                       </div>
 
                       {/* Thumbnail Preview with 8K Inspector Trigger */}
@@ -334,13 +364,13 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                               type="text"
                               value={editingName}
                               onChange={(e) => setEditingName(e.target.value)}
-                              className="w-full px-2 py-0.5 text-xs font-mono rounded bg-white dark:bg-[#0A0A0B] border border-blue-500 text-gray-900 dark:text-white"
+                              className="w-full px-2 py-0.5 text-xs font-mono rounded bg-[#041812] border border-[#00E676] text-white"
                               autoFocus
                             />
                             <button
                               type="button"
                               onClick={() => saveEditing(panel.id)}
-                              className="p-1 rounded bg-blue-600 text-white hover:bg-blue-700"
+                              className="p-1 rounded bg-[#00E676] text-[#041812] hover:bg-[#10B981]"
                             >
                               <Check className="w-3 h-3" />
                             </button>
@@ -354,11 +384,11 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                           </div>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-red-500 dark:text-red-400 font-mono">
+                            <span className="text-xs font-bold text-[#00E676] font-mono">
                               #{String(panel.index).padStart(2, '0')}
                             </span>
                             <span
-                              className="text-xs font-medium text-gray-900 dark:text-white truncate"
+                              className="text-xs font-medium truncate"
                               title={panel.customName || panel.filename}
                             >
                               {panel.customName || panel.filename}
@@ -382,12 +412,12 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                             {panel.outputWidth} × {panel.outputHeight} px
                           </span>
                           {panel.outputWidth >= 5000 || panel.outputHeight >= 4000 ? (
-                            <span className="text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-[#E05D26] font-bold border border-amber-500/30">
-                              8K ULTRA
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-[#FFD400]/15 text-[#FFD400] font-bold border border-[#FFD400]/30">
+                              8K
                             </span>
                           ) : panel.outputWidth >= 2600 || panel.outputHeight >= 2000 ? (
-                            <span className="text-[9px] px-1 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/30">
-                              4K UHD
+                            <span className="text-[9px] px-1 py-0.5 rounded bg-[#10B981]/15 text-[#10B981] font-bold border border-[#10B981]/30">
+                              4K
                             </span>
                           ) : null}
                           <span>•</span>
@@ -409,8 +439,8 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                             e.stopPropagation();
                             setInspectingPanel(panel);
                           }}
-                          className="p-1.5 rounded bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-[#E05D26] transition-colors border border-amber-200 dark:border-amber-800/50"
-                          title="Inspect 8K crystal-clear sharpness in 1:1 zoom"
+                          className="p-1.5 rounded-lg bg-[#10B981]/15 hover:bg-[#10B981]/30 text-[#00E676] transition-colors border border-[#10B981]/30 cursor-pointer"
+                          title="Inspect 8K quality"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
@@ -420,7 +450,11 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
                             e.stopPropagation();
                             onDownloadSingle(panel);
                           }}
-                          className="p-1.5 rounded bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors border border-gray-300 dark:border-[#374151]"
+                          className={`p-1.5 rounded-lg transition-colors border cursor-pointer ${
+                            isDarkPanel
+                              ? 'bg-[#041812] hover:bg-[#10B981]/20 text-[#F4F9F6] border-[#10B981]/25'
+                              : 'bg-white hover:bg-[#F4F9F6] text-[#062C22] border-[#D9EAE2]'
+                          }`}
                           title="Download this panel"
                         >
                           <Download className="w-3.5 h-3.5" />
@@ -437,26 +471,43 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
 
       {/* Selected Panel Inspector Footer */}
       {selectedPanel && (
-        <div className="p-4 bg-gray-50 dark:bg-[#0D1117] border-t border-gray-200 dark:border-[#1F2937]">
-          <div className="text-xs font-mono font-medium text-gray-900 dark:text-white mb-2 flex items-center justify-between">
+        <div
+          className={`p-4 border-t ${
+            isDarkPanel
+              ? 'bg-[#041812] border-[#10B981]/20'
+              : 'bg-[#F4F9F6] border-[#D9EAE2]'
+          }`}
+        >
+          <div className="text-xs font-mono font-medium mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5">
-              <span className="text-red-500 dark:text-red-400 font-bold">#{String(selectedPanel.index).padStart(2, '0')}</span>
-              <span className="text-gray-600 dark:text-gray-300 uppercase tracking-wider text-[11px]">INSPECTOR</span>
+              <span className="text-[#00E676] font-bold">#{String(selectedPanel.index).padStart(2, '0')}</span>
+              <span className="uppercase tracking-wider text-[11px]">INSPECTOR</span>
             </span>
-            <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
-              ORIGIN: ({selectedPanel.sourceX}, {selectedPanel.sourceY})
+            <span className={`text-[10px] font-mono ${isDarkPanel ? 'text-[#8FB0A3]' : 'text-[#4A6B5E]'}`}>
+              ({selectedPanel.sourceX}, {selectedPanel.sourceY})
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-gray-700 dark:text-gray-300 bg-white dark:bg-[#111827] p-2.5 rounded border border-gray-200 dark:border-[#1F2937] mb-3">
+          <div
+            className={`grid grid-cols-2 gap-2 text-[11px] font-mono p-2.5 rounded-lg border mb-3 ${
+              isDarkPanel
+                ? 'bg-[#07221B] border-[#10B981]/20'
+                : 'bg-white border-[#D9EAE2]'
+            }`}
+          >
             <div>
-              <span className="text-gray-400 dark:text-gray-500 block text-[10px]">SOURCE CROP:</span>
-              <span className="text-gray-900 dark:text-gray-200 font-medium">{selectedPanel.sourceWidth} × {selectedPanel.sourceHeight}px</span>
+              <span className={`block text-[10px] ${isDarkPanel ? 'text-[#8FB0A3]' : 'text-[#4A6B5E]'}`}>
+                SOURCE CROP
+              </span>
+              <span className="font-medium">
+                {selectedPanel.sourceWidth} × {selectedPanel.sourceHeight}px
+              </span>
             </div>
             <div>
-              <span className="text-gray-400 dark:text-gray-500 block text-[10px]">EXPORT SIZE:</span>
-              <span className="text-[#E05D26] font-bold flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-amber-500" />
+              <span className={`block text-[10px] ${isDarkPanel ? 'text-[#8FB0A3]' : 'text-[#4A6B5E]'}`}>
+                EXPORT SIZE
+              </span>
+              <span className="text-[#00E676] font-bold">
                 {selectedPanel.outputWidth} × {selectedPanel.outputHeight}px
               </span>
             </div>
@@ -466,16 +517,20 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
             <button
               type="button"
               onClick={() => setInspectingPanel(selectedPanel)}
-              className="py-2 px-2.5 rounded text-xs font-semibold bg-[#E05D26] hover:bg-[#C94E1B] text-white shadow-xs transition-all active:scale-[0.98] flex items-center justify-center gap-1.5"
+              className="py-2 px-2.5 rounded-lg text-xs font-bold bg-[#00E676] hover:bg-[#10B981] text-[#041812] shadow-xs transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>Inspect 8K Quality</span>
+              <span>Inspect 8K</span>
             </button>
 
             <button
               type="button"
               onClick={() => onDownloadSingle(selectedPanel)}
-              className="py-2 px-2.5 rounded text-xs font-medium bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-[#374151] transition-colors flex items-center justify-center gap-1.5"
+              className={`py-2 px-2.5 rounded-lg text-xs font-semibold border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                isDarkPanel
+                  ? 'bg-[#07221B] hover:bg-[#10B981]/15 text-[#F4F9F6] border-[#10B981]/30'
+                  : 'bg-white hover:bg-[#F4F9F6] text-[#062C22] border-[#D9EAE2]'
+              }`}
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download</span>

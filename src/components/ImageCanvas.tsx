@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+﻿import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   ZoomIn,
   ZoomOut,
@@ -11,9 +11,8 @@ import {
   Move,
   Grid as GridIcon,
   Layers,
-  Sliders,
-  Zap,
   Shield,
+  Smartphone,
 } from 'lucide-react';
 import { EditorSettings, LoadedImage, PanelSlice } from '../types';
 
@@ -26,6 +25,8 @@ interface ImageCanvasProps {
   onUpdateSettings: (updater: Partial<EditorSettings> | ((prev: EditorSettings) => EditorSettings)) => void;
   onOpenSettings?: () => void;
   onGenerate?: () => void;
+  canvasTheme?: 'dark' | 'light';
+  onOpenSwipePreview?: () => void;
 }
 
 export const ImageCanvas: React.FC<ImageCanvasProps> = ({
@@ -35,8 +36,8 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
   selectedPanelId,
   onSelectPanel,
   onUpdateSettings,
-  onOpenSettings,
-  onGenerate,
+  canvasTheme = 'dark',
+  onOpenSwipePreview,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState<number>(1);
@@ -368,184 +369,131 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
       onDoubleClick={handleCanvasDoubleClick}
-      className={`relative w-full h-full min-h-[460px] flex items-center justify-center overflow-hidden bg-gray-100 dark:bg-[#050505] select-none touch-none ${
-        isPanning ? 'cursor-grabbing' : 'cursor-grab'
-      }`}
-      style={{
-        backgroundImage: `
-          linear-gradient(45deg, rgba(0,0,0,0.06) 25%, transparent 25%),
-          linear-gradient(-45deg, rgba(0,0,0,0.06) 25%, transparent 25%),
-          linear-gradient(45deg, transparent 75%, rgba(0,0,0,0.06) 75%),
-          linear-gradient(-45deg, transparent 75%, rgba(0,0,0,0.06) 75%)
-        `,
-        backgroundSize: '24px 24px',
-        backgroundPosition: '0 0, 0 12px, 12px -12px, -12px 0px',
-      }}
+      className={`relative w-full h-full min-h-[380px] flex items-center justify-center overflow-hidden select-none touch-none transition-colors ${
+        canvasTheme === 'dark' ? 'bg-studio-canvas-dark' : 'bg-studio-canvas-light'
+      } ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
     >
-      {/* Floating Canvas Top Toolbar */}
-      <div className="absolute top-3 sm:top-4 left-3 sm:left-4 right-3 sm:right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        {/* Left Status & Mobile Action Buttons */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-          {/* Mobile Quick Settings & Split buttons */}
-          {onOpenSettings && (
+      {/* Floating Bottom-Center Glass Toolbar */}
+      <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 sm:gap-1 px-2 py-1 rounded-full bg-[#07221B]/90 text-[#F4F9F6] border border-[#10B981]/25 backdrop-blur-xl shadow-2xl max-w-[calc(100%-1.5rem)] overflow-x-auto no-scrollbar">
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          className="p-1.5 rounded-full hover:bg-white/10 text-[#8FB0A3] hover:text-white transition-colors cursor-pointer"
+          title="Zoom Out (-)"
+          aria-label="Zoom Out"
+        >
+          <ZoomOut className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={fitToScreen}
+          className="p-1.5 rounded-full hover:bg-white/10 text-[#8FB0A3] hover:text-[#00E676] transition-colors cursor-pointer"
+          title="Fit to Screen (0)"
+          aria-label="Fit to Screen"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={handleResetZoom}
+          className="px-2 py-1 text-[11px] font-mono font-semibold hover:bg-white/10 rounded-full text-[#F4F9F6] transition-colors cursor-pointer whitespace-nowrap"
+          title="Reset to 100%"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          className="p-1.5 rounded-full hover:bg-white/10 text-[#8FB0A3] hover:text-white transition-colors cursor-pointer"
+          title="Zoom In (+)"
+          aria-label="Zoom In"
+        >
+          <ZoomIn className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="w-px h-4 bg-[#10B981]/20 mx-0.5 shrink-0" />
+
+        <button
+          type="button"
+          onClick={() => setShowLines((v) => !v)}
+          className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+            showLines
+              ? 'bg-[#00E676]/20 text-[#00E676]'
+              : 'hover:bg-white/10 text-[#8FB0A3] hover:text-white'
+          }`}
+          title="Before / After Grid Toggle"
+          aria-label="Toggle Grid Cut-Lines"
+        >
+          {showLines ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowNumbers((v) => !v)}
+          className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+            showNumbers
+              ? 'bg-[#00E676]/20 text-[#00E676]'
+              : 'hover:bg-white/10 text-[#8FB0A3] hover:text-white'
+          }`}
+          title="Toggle Panel Numbers"
+          aria-label="Toggle Panel Numbers"
+        >
+          <Layers className="w-3.5 h-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowSafeZone((v) => !v)}
+          className={`hidden sm:inline-flex p-1.5 rounded-full transition-colors cursor-pointer ${
+            showSafeZone
+              ? 'bg-[#FFD400]/20 text-[#FFD400]'
+              : 'hover:bg-white/10 text-[#8FB0A3] hover:text-white'
+          }`}
+          title="Toggle Social Safe-Zone Guides"
+          aria-label="Toggle Social Safe-Zone Guides"
+        >
+          <Shield className="w-3.5 h-3.5" />
+        </button>
+
+        {onOpenSwipePreview && (
+          <>
+            <div className="w-px h-4 bg-[#10B981]/20 mx-0.5 shrink-0" />
             <button
               type="button"
-              onClick={onOpenSettings}
-              className="lg:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow-md active:scale-95 transition-all"
-              title="Open Split & Grid Settings Sidebar"
+              onClick={onOpenSwipePreview}
+              className="px-2.5 py-1 rounded-full bg-[#00E676] hover:bg-[#10B981] text-[#041812] text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 whitespace-nowrap"
+              title="Swipe Carousel Preview"
             >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Settings</span>
+              <Smartphone className="w-3 h-3" />
+              <span className="hidden sm:inline">Swipe Preview</span>
+              <span className="sm:hidden">Swipe</span>
             </button>
-          )}
-
-          {onGenerate && (
-            <button
-              type="button"
-              onClick={onGenerate}
-              className="lg:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-md active:scale-95 transition-all"
-              title="Split Panels Now"
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-300" />
-              <span>Split {slices.length}</span>
-            </button>
-          )}
-
-          {/* Desktop/Tablet Status Pill */}
-          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-md bg-white/90 dark:bg-[#111827]/90 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#374151] text-xs font-mono backdrop-blur-md shadow-lg">
-            <span className="text-gray-400 dark:text-gray-500">CANVAS:</span>
-            <span className="font-semibold text-gray-900 dark:text-white">
-              {image.width} × {image.height}px
-            </span>
-            <span className="text-gray-300 dark:text-gray-600">|</span>
-            <span className="text-blue-600 dark:text-blue-400 font-semibold">{slices.length} PANELS</span>
-            {Boolean(settings.enhanceTo8K || settings.resolutionMode === '8k') && (
-              <>
-                <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-[#E05D26] font-bold border border-amber-500/20 text-[10px]">
-                  8K ULTRA
-                </span>
-              </>
-            )}
-            {Boolean((settings.enhanceTo4K || settings.resolutionMode === '4k') && !settings.enhanceTo8K && settings.resolutionMode !== '8k') && (
-              <>
-                <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold border border-amber-500/20 text-[10px]">
-                  4K UHD
-                </span>
-              </>
-            )}
-            {Boolean(settings.sharpnessBoost !== false && settings.sharpnessLevel !== 'off') && (
-              <>
-                <span className="text-gray-300 dark:text-gray-600">|</span>
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold border border-emerald-500/20 text-[10px] flex items-center gap-1">
-                  SHARP
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Right Zoom & View Controls */}
-        <div className="pointer-events-auto flex items-center gap-1 p-1 rounded-md bg-white/90 dark:bg-[#111827]/90 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-[#374151] backdrop-blur-md shadow-lg">
-          <button
-            type="button"
-            onClick={handleZoomOut}
-            className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-            title="Zoom Out (-)"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={handleResetZoom}
-            className="px-2 py-1 text-xs font-mono font-medium hover:bg-gray-100 dark:hover:bg-[#1F2937] rounded text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
-            title="Reset to 100%"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-
-          <button
-            type="button"
-            onClick={handleZoomIn}
-            className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-            title="Zoom In (+)"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-
-          <div className="w-[1px] h-4 bg-gray-200 dark:bg-[#374151] mx-0.5" />
-
-          <button
-            type="button"
-            onClick={fitToScreen}
-            className="p-1.5 rounded hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-            title="Fit to Screen (0)"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowNumbers((v) => !v)}
-            className={`p-1.5 rounded transition-colors ${
-              showNumbers
-                ? 'bg-blue-100 dark:bg-blue-600/30 text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-500/50'
-                : 'hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-400 dark:text-gray-500'
-            }`}
-            title="Toggle Panel Numbers"
-          >
-            <Layers className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowLines((v) => !v)}
-            className={`p-1.5 rounded transition-colors ${
-              showLines
-                ? 'bg-blue-100 dark:bg-blue-600/30 text-blue-600 dark:text-blue-400 border border-blue-300 dark:border-blue-500/50'
-                : 'hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-400 dark:text-gray-500'
-            }`}
-            title="Toggle Split Lines"
-          >
-            <GridIcon className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowSafeZone((v) => !v)}
-            className={`p-1.5 rounded transition-colors ${
-              showSafeZone
-                ? 'bg-amber-100 dark:bg-amber-600/30 text-amber-600 dark:text-amber-400 border border-amber-300 dark:border-amber-500/50'
-                : 'hover:bg-gray-100 dark:hover:bg-[#1F2937] text-gray-400 dark:text-gray-500'
-            }`}
-            title="Toggle Social Safe-Zone Guides on Panels"
-          >
-            <Shield className="w-4 h-4" />
-          </button>
-        </div>
+          </>
+        )}
       </div>
 
       {/* Floating Custom Mode Toolbar (when custom mode is active) */}
       {settings.splitMode === 'custom' && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 p-1.5 rounded-md bg-white/95 dark:bg-[#111827]/95 border border-gray-200 dark:border-[#374151] backdrop-blur-md shadow-xl text-xs">
-          <span className="text-gray-500 dark:text-gray-400 px-2 font-mono text-[11px]">CUSTOM SLICES:</span>
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 p-1.5 rounded-full bg-[#07221B]/95 border border-[#10B981]/30 backdrop-blur-md shadow-xl text-xs">
+          <span className="text-[#8FB0A3] px-2 font-mono text-[10px]">CUSTOM:</span>
           <button
             type="button"
             onClick={() => handleAddVerticalLine()}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-800 dark:text-gray-200 font-medium transition-colors border border-gray-300 dark:border-[#374151]"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#041812] hover:bg-[#10B981]/20 text-[#F4F9F6] font-medium transition-colors border border-[#10B981]/25 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>+ Vertical Line</span>
+            <Plus className="w-3.5 h-3.5 text-[#00E676]" />
+            <span>Vertical</span>
           </button>
           <button
             type="button"
             onClick={() => handleAddHorizontalLine()}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-800 dark:text-gray-200 font-medium transition-colors border border-gray-300 dark:border-[#374151]"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#041812] hover:bg-[#10B981]/20 text-[#F4F9F6] font-medium transition-colors border border-[#10B981]/25 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>+ Horizontal Line</span>
+            <Plus className="w-3.5 h-3.5 text-[#00E676]" />
+            <span>Horizontal</span>
           </button>
         </div>
       )}
@@ -609,23 +557,31 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                     }}
                     className={`absolute pointer-events-auto border transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-2 border-blue-500 bg-blue-500/20 ring-2 ring-blue-500/40 z-10 shadow-[0_0_15px_rgba(59,130,246,0.3)]'
-                        : 'border border-dashed border-red-500/70 hover:border-red-400 hover:bg-red-500/10'
+                        ? 'border-2 border-[#00E676] bg-[#00E676]/12 ring-2 ring-[#00E676]/40 z-10 shadow-[0_0_16px_rgba(0,230,118,0.3)]'
+                        : 'border border-dashed border-[#00E676]/60 hover:border-[#00E676] hover:bg-[#00E676]/8'
                     }`}
                   >
-                    {/* Panel Number Badge matching Clean Minimalism */}
-                    {showNumbers && (
-                      <div className="absolute top-2 left-2 flex items-center gap-1.5 px-2 py-0.5 rounded bg-white/90 dark:bg-[#0A0A0B]/90 text-gray-900 dark:text-white border border-gray-300 dark:border-[#374151] text-[10px] font-mono font-bold shadow-md pointer-events-none backdrop-blur-xs">
-                        <span className="text-red-500 dark:text-red-400 font-bold">{String(slice.index).padStart(2, '0')}</span>
-                        <span className="text-gray-500 dark:text-gray-400 text-[9px]">
-                          {slice.sourceWidth}×{slice.sourceHeight}
+                    {/* Panel Number Badge â€” Electric Mint index badge */}
+                    {showNumbers && width >= 28 && (
+                      <div
+                        className={`absolute flex items-center gap-1 rounded-full bg-[#041812]/90 text-[#F4F9F6] border border-[#00E676]/40 font-mono font-bold shadow-sm pointer-events-none backdrop-blur-xs max-w-[calc(100%-8px)] overflow-hidden ${
+                          width < 92 ? 'top-1 left-1 px-1.5 py-0.5 text-[9px]' : 'top-2 left-2 px-2 py-0.5 text-[10px]'
+                        }`}
+                      >
+                        <span className="text-[#00E676] font-bold shrink-0">
+                          {String(slice.index).padStart(2, '0')}
                         </span>
+                        {width >= 96 && (
+                          <span className="text-[#8FB0A3] text-[9px] truncate">
+                            {slice.sourceWidth}Ã—{slice.sourceHeight}
+                          </span>
+                        )}
                       </div>
                     )}
 
                     {/* Selected Badge info */}
                     {isSelected && (
-                      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px] font-mono shadow-md">
+                      <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-[#00E676] text-[#041812] font-bold text-[10px] font-mono shadow-md">
                         SELECTED
                       </div>
                     )}
@@ -640,21 +596,21 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
             </div>
           )}
 
-          {/* Dynamic Grid Lines Overlay (for auto, grid, vertical, horizontal modes) */}
+          {/* Dynamic Electric Mint Glowing Cut-Lines */}
           {showLines && settings.splitMode !== 'custom' && (
             <div className="absolute inset-0 pointer-events-none z-20">
               {derivedVLines.map((vPos, idx) => (
                 <div
                   key={`dv_${idx}`}
                   style={{ left: `${vPos * zoom}px` }}
-                  className="absolute top-0 bottom-0 w-[2px] bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)] z-20 transition-all duration-200"
+                  className="absolute top-0 bottom-0 w-0 border-l-2 border-dashed border-[#00E676] drop-shadow-[0_0_8px_rgba(0,230,118,0.85)] z-20 transition-all duration-200"
                 />
               ))}
               {derivedHLines.map((hPos, idx) => (
                 <div
                   key={`dh_${idx}`}
                   style={{ top: `${hPos * zoom}px` }}
-                  className="absolute left-0 right-0 h-[2px] bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)] z-20 transition-all duration-200"
+                  className="absolute left-0 right-0 h-0 border-t-2 border-dashed border-[#00E676] drop-shadow-[0_0_8px_rgba(0,230,118,0.85)] z-20 transition-all duration-200"
                 />
               ))}
             </div>
@@ -702,16 +658,16 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                     {/* Visual Line */}
                     <div
                       className={`w-[2px] h-full transition-colors ${
-                        isDragging || isHovered ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]' : 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.5)]'
+                        isDragging || isHovered ? 'bg-[#FFD400] shadow-[0_0_10px_rgba(255,212,0,0.9)]' : 'bg-[#00E676] shadow-[0_0_8px_rgba(0,230,118,0.75)]'
                       }`}
                     />
 
                     {/* Drag Handle & Tooltip */}
                     <div className="absolute top-1/2 -translate-y-1/2 flex flex-col items-center gap-1">
-                      <div className="w-8 h-10 rounded bg-[#111827] border border-amber-400 flex items-center justify-center shadow-lg text-amber-400 cursor-col-resize active:scale-95 transition-transform">
+                      <div className="w-8 h-10 rounded-lg bg-[#07221B] border border-[#00E676] flex items-center justify-center shadow-lg text-[#00E676] cursor-col-resize active:scale-95 transition-transform">
                         <Move className="w-4 h-4 rotate-90" />
                       </div>
-                      <div className="hidden sm:block px-1.5 py-0.5 rounded bg-[#111827]/90 text-amber-300 font-mono text-[9px] border border-[#374151] shadow-md whitespace-nowrap">
+                      <div className="hidden sm:block px-1.5 py-0.5 rounded bg-[#041812]/95 text-[#00E676] font-mono text-[9px] border border-[#10B981]/30 shadow-md whitespace-nowrap">
                         X: {Math.round(currentV)}px ({Math.round((currentV / image.width) * 100)}%)
                       </div>
                       <button
@@ -774,13 +730,13 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                     {/* Visual Line */}
                     <div
                       className={`h-[2px] w-full transition-colors ${
-                        isDragging || isHovered ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.8)]' : 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.5)]'
+                        isDragging || isHovered ? 'bg-[#FFD400] shadow-[0_0_10px_rgba(255,212,0,0.9)]' : 'bg-[#00E676] shadow-[0_0_8px_rgba(0,230,118,0.75)]'
                       }`}
                     />
 
                     {/* Drag Handle & Tooltip */}
                     <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                      <div className="w-10 h-8 rounded bg-[#111827] border border-amber-400 flex items-center justify-center shadow-lg text-amber-400 cursor-row-resize active:scale-95 transition-transform">
+                      <div className="w-10 h-8 rounded bg-[#111827] border border-amber-400 flex items-center justify-center shadow-lg text-[#FFD400] cursor-row-resize active:scale-95 transition-transform">
                         <Move className="w-4 h-4" />
                       </div>
                       <div className="hidden sm:block px-1.5 py-0.5 rounded bg-[#111827]/90 text-amber-300 font-mono text-[9px] border border-[#374151] shadow-md whitespace-nowrap">

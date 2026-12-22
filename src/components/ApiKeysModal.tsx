@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { X, Key, Plus, Trash2, Copy, Check, Terminal } from 'lucide-react';
 import {
   UserApiKeyRecord,
@@ -128,7 +128,7 @@ VISTARO_API_KEY = "${displayToken}"`;
       setKeys((prev) => [record, ...prev]);
       setNewlyCreatedToken(rawToken);
       setKeyName('My Agent Key');
-      onToast?.('API Key Created', 'Copy your vst_live_ key now — it is only shown once.', 'success');
+      onToast?.('API Key Created', 'Copy your vst_live_ key now â€” it is only shown once.', 'success');
     } catch (err: any) {
       onToast?.('Key Creation Failed', err?.message || 'Could not save API key.', 'error');
     } finally {
@@ -148,7 +148,7 @@ VISTARO_API_KEY = "${displayToken}"`;
       <div className="w-full max-w-2xl bg-white dark:bg-[#0B0E14] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#E05D26]/10 text-[#E05D26] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[#10B981]/10 text-[#10B981] flex items-center justify-center">
               <Terminal className="w-4 h-4" />
             </div>
             <div>
@@ -174,7 +174,7 @@ VISTARO_API_KEY = "${displayToken}"`;
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                <Key className="w-3.5 h-3.5 text-[#E05D26]" />
+                <Key className="w-3.5 h-3.5 text-[#10B981]" />
                 Your API Keys
               </span>
               {!userId && (
@@ -184,9 +184,9 @@ VISTARO_API_KEY = "${displayToken}"`;
                     onClose();
                     onOpenAuth?.();
                   }}
-                  className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer"
+                  className="text-[11px] font-semibold text-[#10B981] hover:underline cursor-pointer"
                 >
-                  Sign in to create keys →
+                  Sign in to create keys â†’
                 </button>
               )}
             </div>
@@ -219,7 +219,7 @@ VISTARO_API_KEY = "${displayToken}"`;
             {newlyCreatedToken && (
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
                 <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                  New API Key — copy and save it now (it won&apos;t be shown again):
+                  New API Key â€” copy and save it now (it won&apos;t be shown again):
                 </p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 px-2.5 py-1.5 rounded bg-white dark:bg-slate-950 font-mono text-[11px] text-slate-900 dark:text-emerald-200 break-all border border-emerald-200 dark:border-emerald-900">

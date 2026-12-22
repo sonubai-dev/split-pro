@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Film,
   Play,
@@ -1107,27 +1107,28 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">
       {/* Studio Header */}
       <header className="sticky top-14 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#0E1420]/90 backdrop-blur-md px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBackToDashboard}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer text-xs"
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1 cursor-pointer text-xs shrink-0"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Home</span>
           </button>
-          <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded bg-[#E05D26] text-white flex items-center justify-center font-bold text-xs">
+          <div className="h-4 w-px bg-slate-200 dark:bg-slate-800 shrink-0" />
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-6 h-6 rounded bg-[#10B981] text-white flex items-center justify-center font-bold text-xs shrink-0">
               <Film className="w-3.5 h-3.5" />
             </div>
-            <h1 className="text-sm font-bold text-slate-900 dark:text-white">
-              Motion Graphic Video Studio
+            <h1 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+              <span className="sm:hidden">Motion Studio</span>
+              <span className="hidden sm:inline">Motion Graphic Video Studio</span>
             </h1>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {/* Undo / Redo History Controls */}
           <div className="hidden sm:flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5">
             <button
@@ -1154,10 +1155,11 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <button
               type="button"
               onClick={handleImportSlices}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg text-[#E05D26] dark:text-[#E05D26] bg-[#E05D26]/10 hover:bg-[#E05D26]/20 border border-[#E05D26]/30 transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg text-[#10B981] dark:text-[#10B981] bg-[#10B981]/10 hover:bg-[#10B981]/20 border border-[#10B981]/30 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Import Sliced Panels ({existingPanels.length})</span>
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Import Sliced Panels ({existingPanels.length})</span>
+              <span className="md:hidden">Import ({existingPanels.length})</span>
             </button>
           )}
 
@@ -1165,29 +1167,33 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             type="button"
             onClick={handleAutoGenerateVariations}
             disabled={isRendering || activeSlides.length === 0}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg text-sky-700 dark:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg text-sky-700 dark:text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            title="Auto-Build 6 Reels"
           >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>Auto-Build 6 Reels</span>
+            <Wand2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Auto-Build 6 Reels</span>
+            <span className="sm:hidden">6 Reels</span>
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-2 sm:px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Media</span>
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">Add Media</span>
+            <span className="sm:hidden">Add</span>
           </button>
 
           <button
             type="button"
             onClick={handleStartRender}
             disabled={isRendering || activeSlides.length === 0}
-            className="px-4 py-1.5 text-xs font-semibold rounded-lg text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="px-2.5 sm:px-4 py-1.5 text-xs font-semibold rounded-lg text-white bg-[#10B981] hover:bg-[#059669] shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>{isRendering ? 'Rendering...' : 'Export MP4 Video'}</span>
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">{isRendering ? 'Rendering...' : 'Export MP4 Video'}</span>
+            <span className="sm:hidden">{isRendering ? '...' : 'Export'}</span>
           </button>
         </div>
       </header>
@@ -1214,7 +1220,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70 text-xs">
             <div className="flex items-center gap-2 text-sky-900 dark:text-sky-200">
-              <History className="w-4 h-4 text-[#0284C7] shrink-0" />
+              <History className="w-4 h-4 text-[#10B981] shrink-0" />
               <span>
                 Unsaved draft found ({availableDraft.slides.length} slide{availableDraft.slides.length !== 1 ? 's' : ''}, saved{' '}
                 {new Date(availableDraft.savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).
@@ -1224,7 +1230,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               <button
                 type="button"
                 onClick={handleRestoreDraft}
-                className="px-3 py-1 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white font-semibold cursor-pointer"
               >
                 Restore Last Draft
               </button>
@@ -1274,7 +1280,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   {st.completed ? <Check className="w-3 h-3" /> : st.stepNumber}
                 </span>
                 <span
-                  className={`font-semibold group-hover:text-[#0284C7] transition-colors ${
+                  className={`font-semibold group-hover:text-[#10B981] transition-colors ${
                     st.completed ? 'text-slate-900 dark:text-white' : 'text-slate-600 dark:text-slate-400'
                   }`}
                 >
@@ -1289,8 +1295,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
           <div className="flex items-center gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
             <span className="hidden md:inline">
-              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Space</kbd> Play ·{' '}
-              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">←/→</kbd> Slide ·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Space</kbd> Play Â·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">â†/â†’</kbd> Slide Â·{' '}
               <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">C</kbd> Raw
             </span>
             <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
@@ -1302,13 +1308,13 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
       {/* Main Studio Viewport */}
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Sticky Canvas Preview Player (mobile & desktop) */}
-        <div className="lg:col-span-7 sticky top-12 lg:top-28 z-20 lg:z-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
+        {/* Left Column: Canvas Preview Player (sticky only on lg+ desktop so mobile tabs are never occluded) */}
+        <div className="lg:col-span-7 lg:sticky lg:top-28 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xs space-y-3 sm:space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#E05D26]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
               <span className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                CANVAS PREVIEW ({settings.aspectRatio} · {settings.resolution})
+                CANVAS PREVIEW ({settings.aspectRatio} Â· {settings.resolution})
               </span>
             </div>
             <div className="flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -1327,7 +1333,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onClick={() => setSafeZonePlatform(sz.id)}
                     className={`px-1.5 py-0.5 rounded font-semibold cursor-pointer ${
                       safeZonePlatform === sz.id
-                        ? 'bg-white dark:bg-slate-700 text-[#0284C7] shadow-2xs'
+                        ? 'bg-white dark:bg-slate-700 text-[#10B981] shadow-2xs'
                         : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                     title={`Toggle ${sz.label} Safe-Zone Overlay (Preview only)`}
@@ -1359,7 +1365,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   <div className="pointer-events-none absolute inset-0 border border-dashed border-sky-400/70">
                     {/* Top UI occlusion */}
                     <div
-                      className="absolute inset-x-0 top-0 bg-amber-500/15 border-b border-dashed border-amber-400/70 flex items-end justify-center pb-0.5"
+                      className="absolute inset-x-0 top-0 bg-[#FFD400]/15 border-b border-dashed border-amber-400/70 flex items-end justify-center pb-0.5"
                       style={{ height: `${sz.topRatio * 100}%` }}
                     >
                       <span className="text-[9px] font-mono text-amber-200 bg-black/50 px-1 rounded">
@@ -1397,7 +1403,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
             {slides.length === 0 && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-3 bg-slate-950/85">
-                <Film className="w-10 h-10 opacity-60 text-[#E05D26]" />
+                <Film className="w-10 h-10 opacity-60 text-[#10B981]" />
                 <div className="space-y-1 max-w-xs">
                   <p className="text-xs font-semibold text-white">No media loaded yet</p>
                   <p className="text-[11px] text-slate-400">
@@ -1408,7 +1414,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   <button
                     type="button"
                     onClick={handleLoadDemoStoryboard}
-                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white cursor-pointer flex items-center gap-1.5 shadow-sm"
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#10B981] hover:bg-[#059669] text-white cursor-pointer flex items-center gap-1.5 shadow-sm"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Load Demo Storyboard (3 Slides)</span>
@@ -1416,7 +1422,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#10B981] hover:bg-[#059669] text-white cursor-pointer"
                   >
                     Upload Images / Clips
                   </button>
@@ -1438,7 +1444,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   setIsPlaying(false);
                   setCurrentTimeSec(parseFloat(e.target.value));
                 }}
-                className="relative z-10 w-full accent-[#E05D26] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
+                className="relative z-10 w-full accent-[#10B981] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
               />
               {beatMarkerPercents.length > 0 && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2">
@@ -1446,7 +1452,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     <span
                       key={i}
                       style={{ left: `${pct}%` }}
-                      className="absolute bottom-0 w-0.5 h-1.5 bg-[#0284C7]/75 rounded-full"
+                      className="absolute bottom-0 w-0.5 h-1.5 bg-[#10B981]/75 rounded-full"
                     />
                   ))}
                 </div>
@@ -1460,7 +1466,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   onClick={() => setIsPlaying(!isPlaying)}
                   disabled={activeSlides.length === 0}
                   aria-label={isPlaying ? 'Pause preview' : 'Play preview'}
-                  className="w-8 h-8 rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white flex items-center justify-center cursor-pointer disabled:opacity-50"
+                  className="w-8 h-8 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white flex items-center justify-center cursor-pointer disabled:opacity-50"
                 >
                   {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
                 </button>
@@ -1482,7 +1488,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onTouchEnd={() => setCompareOriginal(false)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-sans font-semibold border transition-colors cursor-pointer flex items-center gap-1 select-none ${
                       compareOriginal
-                        ? 'bg-amber-500 text-black border-amber-500'
+                        ? 'bg-[#FFD400] text-black border-[#FFD400]'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
                     }`}
                     title="Press and hold (or hold C) to compare original frame before grading and FX"
@@ -1494,7 +1500,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               </div>
 
               <div className="text-slate-500 dark:text-slate-400">
-                {activeSlides.length} Slide{activeSlides.length !== 1 ? 's' : ''} · {settings.fps} FPS
+                {activeSlides.length} Slide{activeSlides.length !== 1 ? 's' : ''} Â· {settings.fps} FPS
               </div>
             </div>
           </div>
@@ -1503,8 +1509,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold uppercase font-mono tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-[#0284C7]" />
-                <span>Rendy-Style Reel Variations (1 Batch → 6 Reels)</span>
+                <Layers className="w-3.5 h-3.5 text-[#10B981]" />
+                <span>Rendy-Style Reel Variations (1 Batch â†’ 6 Reels)</span>
               </span>
               <div className="flex items-center gap-3">
                 {variations.length > 0 && (
@@ -1512,7 +1518,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     type="button"
                     onClick={handleExportAllVariations}
                     disabled={isRendering || activeSlides.length === 0}
-                    className="text-[11px] font-semibold text-[#E05D26] hover:underline cursor-pointer disabled:opacity-40"
+                    className="text-[11px] font-semibold text-[#10B981] hover:underline cursor-pointer disabled:opacity-40"
                   >
                     Export All 6
                   </button>
@@ -1521,7 +1527,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   type="button"
                   onClick={handleAutoGenerateVariations}
                   disabled={activeSlides.length === 0}
-                  className="text-[11px] font-semibold text-[#0284C7] hover:underline cursor-pointer disabled:opacity-40"
+                  className="text-[11px] font-semibold text-[#10B981] hover:underline cursor-pointer disabled:opacity-40"
                 >
                   {variations.length > 0 ? 'Regenerate 6' : 'Generate 6 Reels'}
                 </button>
@@ -1536,7 +1542,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onClick={() => applyReelVariation(v)}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       activeVariationId === v.id
-                        ? 'border-[#0284C7] bg-sky-50/70 dark:bg-sky-950/30 shadow-2xs'
+                        ? 'border-[#10B981] bg-sky-50/70 dark:bg-sky-950/30 shadow-2xs'
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                     }`}
                   >
@@ -1573,7 +1579,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 onClick={() => setActiveMobileTab(tab.id)}
                 className={`py-1.5 px-2 rounded-lg font-semibold transition-all cursor-pointer truncate ${
                   activeMobileTab === tab.id
-                    ? 'bg-[#E05D26] text-white shadow-2xs'
+                    ? 'bg-[#10B981] text-white shadow-2xs'
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }`}
               >
@@ -1588,8 +1594,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               <span className="font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
                 VIDEO CONFIGURATION
               </span>
-              <span className="text-[10px] font-mono text-[#E05D26] dark:text-[#E05D26]">
-                {settings.aspectRatio} · {settings.resolution}
+              <span className="text-[10px] font-mono text-[#10B981] dark:text-[#10B981]">
+                {settings.aspectRatio} Â· {settings.resolution}
               </span>
             </div>
 
@@ -1610,7 +1616,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onClick={() => setSettings((prev) => ({ ...prev, aspectRatio: ar.id as any }))}
                     className={`py-1.5 px-2 rounded-lg font-medium transition-all cursor-pointer ${
                       settings.aspectRatio === ar.id
-                        ? 'bg-[#E05D26] text-white font-bold shadow-xs'
+                        ? 'bg-[#10B981] text-white font-bold shadow-xs'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                     }`}
                   >
@@ -1680,7 +1686,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 onChange={(e) =>
                   setSettings((prev) => ({ ...prev, durationPerSlide: parseFloat(e.target.value) }))
                 }
-                className="w-full accent-[#E05D26] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
+                className="w-full accent-[#10B981] cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none"
               />
             </div>
 
@@ -1695,7 +1701,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     onClick={() => setSettings((prev) => ({ ...prev, transition: tr }))}
                     className={`py-1 px-1 rounded-md capitalize font-medium cursor-pointer ${
                       settings.transition === tr
-                        ? 'bg-[#E05D26] text-white font-bold'
+                        ? 'bg-[#10B981] text-white font-bold'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -1711,7 +1717,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <div className={`${activeMobileTab === 'audio' ? 'block' : 'hidden lg:block'} pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-2`}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                  <Music className="w-3.5 h-3.5 text-[#E05D26]" />
+                  <Music className="w-3.5 h-3.5 text-[#10B981]" />
                   <span className="text-slate-700 dark:text-slate-300 font-medium">Audio Soundtrack:</span>
                 </div>
                 {settings.audio ? (
@@ -1733,7 +1739,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => audioInputRef.current?.click()}
-                    className="text-[#E05D26] hover:underline font-semibold cursor-pointer"
+                    className="text-[#10B981] hover:underline font-semibold cursor-pointer"
                   >
                     + Add Audio
                   </button>
@@ -1742,7 +1748,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               {settings.audio && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                    ♪ {settings.audio.name} {settings.audio.bpm ? `· ${settings.audio.bpm} BPM` : ''}
+                    â™ª {settings.audio.name} {settings.audio.bpm ? `Â· ${settings.audio.bpm} BPM` : ''}
                   </div>
                   {(settings.audio.beatTimesSec?.length ?? 0) >= 2 && (
                     <label className="flex items-center justify-between text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -1762,7 +1768,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                               : undefined,
                           }));
                         }}
-                        className="accent-[#E05D26] cursor-pointer"
+                        className="accent-[#10B981] cursor-pointer"
                       />
                     </label>
                   )}
@@ -1790,7 +1796,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                       onClick={() => setSettings((prev) => ({ ...prev, colorGrade: g.id }))}
                       className={`py-1 px-1 rounded-md font-medium cursor-pointer ${
                         (settings.colorGrade || 'none') === g.id
-                          ? 'bg-[#0284C7] text-white font-bold'
+                          ? 'bg-[#10B981] text-white font-bold'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -1803,7 +1809,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               <div className="space-y-1">
                 <label className="text-slate-600 dark:text-slate-400 font-medium flex items-center gap-1">
                   <Droplets className="w-3 h-3 text-sky-500" />
-                  <Flame className="w-3 h-3 text-amber-500" />
+                  <Flame className="w-3 h-3 text-[#FFD400]" />
                   <span>Animated Visual FX (Client-Side):</span>
                 </label>
                 <div className="grid grid-cols-5 gap-1 text-[10px]">
@@ -1822,7 +1828,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                       onClick={() => setSettings((prev) => ({ ...prev, visualEffect: fx.id }))}
                       className={`py-1 px-1 rounded-md font-medium cursor-pointer ${
                         (settings.visualEffect || 'none') === fx.id
-                          ? 'bg-[#E05D26] text-white font-bold'
+                          ? 'bg-[#10B981] text-white font-bold'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -1920,7 +1926,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="text-[#E05D26] hover:underline cursor-pointer font-semibold"
+                className="text-[#10B981] hover:underline cursor-pointer font-semibold"
               >
                 + Add Slide
               </button>
@@ -1951,7 +1957,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   }}
                   className={`group w-20 shrink-0 aspect-[9/16] rounded-lg overflow-hidden border-2 relative cursor-grab active:cursor-grabbing transition-all ${
                     selectedSlideIndex === idx
-                      ? 'border-[#E05D26] shadow-md ring-2 ring-[#E05D26]/20'
+                      ? 'border-[#10B981] shadow-md ring-2 ring-[#10B981]/20'
                       : s.included
                       ? 'border-slate-200 dark:border-slate-700 opacity-90'
                       : 'border-slate-200 dark:border-slate-800 opacity-40'
@@ -1970,7 +1976,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                           e.stopPropagation();
                           handleReorderSlide(idx, idx - 1);
                         }}
-                        className="p-0.5 rounded bg-black/70 text-white hover:bg-[#E05D26] cursor-pointer"
+                        className="p-0.5 rounded bg-black/70 text-white hover:bg-[#10B981] cursor-pointer"
                         title="Move left"
                       >
                         <ChevronLeft className="w-2.5 h-2.5" />
@@ -1983,7 +1989,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                           e.stopPropagation();
                           handleReorderSlide(idx, idx + 1);
                         }}
-                        className="p-0.5 rounded bg-black/70 text-white hover:bg-[#E05D26] cursor-pointer"
+                        className="p-0.5 rounded bg-black/70 text-white hover:bg-[#10B981] cursor-pointer"
                         title="Move right"
                       >
                         <ChevronRight className="w-2.5 h-2.5" />
@@ -2069,8 +2075,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                         }
                         className={`py-1 px-1 rounded-md font-medium cursor-pointer transition-colors ${
                           currentSlide.motion === cam.id
-                            ? 'bg-[#0284C7] text-white font-bold shadow-sm'
-                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#0284C7]/60'
+                            ? 'bg-[#10B981] text-white font-bold shadow-sm'
+                            : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-[#10B981]/60'
                         }`}
                       >
                         {cam.label}
@@ -2150,7 +2156,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                   />
                   {currentSlide.captionText &&
                     isCaptionInUnsafeZone(currentSlide.captionPos || 'bottom', safeZonePlatform, settings.aspectRatio) && (
-                      <div className="flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400 font-medium pt-0.5">
+                      <div className="flex items-center gap-1.5 text-[10px] text-[#10B981] dark:text-[#FFD400] font-medium pt-0.5">
                         <AlertTriangle className="w-3 h-3 shrink-0" />
                         <span>Bottom caption overlaps {getSafeZoneMargins(safeZonePlatform, settings.aspectRatio).label} UI. Switch to Top or remove guide warning.</span>
                       </div>
@@ -2186,7 +2192,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           type="button"
           onClick={handleStartRender}
           disabled={isRendering || activeSlides.length === 0}
-          className="flex-1 py-2 px-3 rounded-xl bg-[#E05D26] hover:bg-[#C94E1B] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          className="flex-1 py-2 px-3 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           <span>{isRendering ? 'Rendering...' : 'Export MP4'}</span>
@@ -2200,14 +2206,14 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           return (
             <div className="fixed bottom-16 lg:bottom-5 right-4 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-full shadow-xl px-3.5 py-2 flex items-center gap-2.5 text-xs">
               {activeJob.status === 'rendering' ? (
-                <RefreshCw className="w-3.5 h-3.5 text-[#E05D26] animate-spin shrink-0" />
+                <RefreshCw className="w-3.5 h-3.5 text-[#10B981] animate-spin shrink-0" />
               ) : (
                 <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               )}
               <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[140px]">
                 {activeJob.label}
               </span>
-              <span className="font-mono text-[11px] text-[#E05D26]">
+              <span className="font-mono text-[11px] text-[#10B981]">
                 {activeJob.status === 'rendering' ? `${activeJob.percentage}%` : activeJob.status.toUpperCase()}
               </span>
               {typeof activeJob.etaSec === 'number' && activeJob.status === 'rendering' && (
@@ -2249,7 +2255,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
               <div className="flex items-center gap-2">
                 {isRendering ? (
-                  <RefreshCw className="w-4 h-4 text-[#E05D26] animate-spin" />
+                  <RefreshCw className="w-4 h-4 text-[#10B981] animate-spin" />
                 ) : (
                   <Check className="w-4 h-4 text-emerald-500" />
                 )}
@@ -2280,7 +2286,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             </div>
 
             {renderNotice && (
-              <p className="text-[10px] text-amber-600 dark:text-amber-400">{renderNotice}</p>
+              <p className="text-[10px] text-[#10B981] dark:text-[#FFD400]">{renderNotice}</p>
             )}
 
             <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
@@ -2295,7 +2301,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     </span>
                     <span className="font-mono text-[10px] text-slate-500 shrink-0">
                       {job.status === 'rendering'
-                        ? `${job.percentage}%${typeof job.etaSec === 'number' ? ` · ~${job.etaSec}s` : ''}`
+                        ? `${job.percentage}%${typeof job.etaSec === 'number' ? ` Â· ~${job.etaSec}s` : ''}`
                         : job.status === 'done'
                         ? 'DONE'
                         : job.status.toUpperCase()}
@@ -2308,7 +2314,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                           ? 'bg-emerald-500'
                           : job.status === 'error' || job.status === 'cancelled'
                           ? 'bg-rose-500'
-                          : 'bg-[#E05D26]'
+                          : 'bg-[#10B981]'
                       }`}
                       style={{ width: `${job.status === 'done' ? 100 : job.percentage}%` }}
                     />
@@ -2332,7 +2338,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                       <button
                         type="button"
                         onClick={() => downloadBlob(job.blob!, job.filename!)}
-                        className="text-[#0284C7] hover:underline font-semibold shrink-0 cursor-pointer"
+                        className="text-[#10B981] hover:underline font-semibold shrink-0 cursor-pointer"
                       >
                         Download
                       </button>

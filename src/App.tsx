@@ -42,10 +42,10 @@ const ApiKeysModal = lazy(() =>
 );
 
 const ViewLoadingFallback: React.FC = () => (
-  <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-[#FAFAFA] dark:bg-[#0A0A0A]">
+  <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-[#F4F9F6] dark:bg-[#041812]">
     <div className="flex flex-col items-center gap-3">
-      <div className="w-8 h-8 border-2 border-[#0284C7] border-t-transparent rounded-full animate-spin" />
-      <span className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Loading Studio View...</span>
+      <div className="w-8 h-8 border-2 border-[#10B981] border-t-transparent rounded-full animate-spin" />
+      <span className="text-xs font-mono text-[#4A6B5E] dark:text-[#8FB0A3]">Loading Studio View...</span>
     </div>
   </div>
 );
@@ -234,7 +234,10 @@ export default function App() {
         if (imageFiles.length > 0) {
           e.preventDefault();
           loadImagesFromFiles(imageFiles);
-          addToast('Pasted Image(s)', `${imageFiles.length} image(s) loaded from clipboard`, 'info');
+          if (currentView !== 'slicer') {
+            navigateToView('slicer');
+          }
+          addToast('Pasted Image(s)', `${imageFiles.length} image(s) loaded`, 'info');
         }
       }
     };
@@ -369,7 +372,7 @@ export default function App() {
   }, [images, image, settings, setProgress, addToast, handleExportSuccess]);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#0A0A0A] text-zinc-900 dark:text-zinc-100 flex flex-col font-sans transition-colors selection:bg-[#0284C7] selection:text-white">
+    <div className="min-h-screen bg-[#F4F9F6] dark:bg-[#041812] text-[#062C22] dark:text-[#F4F9F6] flex flex-col font-sans transition-colors selection:bg-[#00E676] selection:text-[#041812]">
       <input
         ref={hiddenFileInputRef}
         type="file"
@@ -424,6 +427,9 @@ export default function App() {
               onSampleSelected={(url, name) => {
                 navigateToView('slicer');
                 loadImageFromUrl(url, name || 'sample_image.jpg');
+                if (name?.includes('3x4')) {
+                  updateSettings({ splitMode: 'grid', rows: 4, columns: 3 });
+                }
               }}
               onNavigate={(v) => navigateToView(v)}
             />
@@ -445,22 +451,22 @@ export default function App() {
           {currentView === 'slicer' &&
             (!image ? (
               <div className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-xl mx-auto space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-[#E05D26]/10 text-[#E05D26] flex items-center justify-center mx-auto shadow-sm">
+                <div className="w-14 h-14 rounded-2xl bg-[#062C22] text-[#00E676] flex items-center justify-center mx-auto shadow-md">
                   <Scissors className="w-7 h-7" />
                 </div>
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
-                    Upload an Image to Start Slicing
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-[#062C22] dark:text-[#F4F9F6] tracking-tight">
+                    Drop or Upload an AI Grid to Slice
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-                    Choose a high-resolution image, comic strip, or panoramic photo to split into grids and panels.
+                  <p className="text-xs sm:text-sm text-[#4A6B5E] dark:text-[#8FB0A3] mt-1">
+                    Choose any Midjourney, ChatGPT, Flux, or Ideogram grid—or press Ctrl/Cmd + V to paste.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleTriggerUpload}
-                    className="px-5 py-2.5 text-xs font-semibold rounded-xl text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-md transition-all cursor-pointer flex items-center gap-2"
+                    className="px-5 py-2.5 text-xs font-bold rounded-full text-[#F4F9F6] bg-[#062C22] hover:bg-[#10B981] hover:text-[#041812] dark:bg-[#00E676] dark:text-[#041812] shadow-md transition-all cursor-pointer flex items-center gap-2"
                   >
                     <PlusCircle className="w-4 h-4" />
                     <span>Choose Image File</span>
@@ -468,7 +474,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => navigateToView('home')}
-                    className="px-4 py-2.5 text-xs font-semibold rounded-xl text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 text-xs font-semibold rounded-full text-[#062C22] dark:text-[#F4F9F6] bg-white dark:bg-[#07221B] border border-[#D9EAE2] dark:border-[#10B981]/25 hover:border-[#10B981] transition-colors cursor-pointer"
                   >
                     Back to Home
                   </button>
@@ -500,6 +506,7 @@ export default function App() {
                 setProgress={setProgress}
                 onBatchExportZip={handleBatchExportZip}
                 onOpenMotionStudio={handleOpenMotionStudioWithPanels}
+                onGoHome={() => navigateToView('home')}
               />
             ))}
         </Suspense>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { usePwa } from '../lib/pwa';
 import { Sparkles, RefreshCw, X } from 'lucide-react';
 
@@ -19,9 +19,9 @@ export const PwaUpdateToast: React.FC = () => {
   return (
     <aside
       aria-label="Application Update Notice"
-      className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-50 max-w-sm w-[calc(100vw-2.5rem)] p-4 rounded-2xl bg-white dark:bg-[#0F131C] border border-amber-500/40 dark:border-amber-500/50 shadow-2xl backdrop-blur-md flex items-start gap-3.5 animate-in fade-in slide-in-from-bottom-4 duration-300"
+      className="fixed bottom-5 right-5 sm:bottom-6 sm:right-6 z-50 max-w-sm w-[calc(100vw-2.5rem)] p-4 rounded-2xl bg-white dark:bg-[#0F131C] border border-[#FFD400]/40 dark:border-[#FFD400]/50 shadow-2xl backdrop-blur-md flex items-start gap-3.5 animate-in fade-in slide-in-from-bottom-4 duration-300"
     >
-      <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-[#E05D26] flex items-center justify-center shrink-0 mt-0.5">
+      <div className="w-9 h-9 rounded-xl bg-[#FFD400]/10 text-[#10B981] flex items-center justify-center shrink-0 mt-0.5">
         <Sparkles className="w-5 h-5 animate-pulse" />
       </div>
 
@@ -38,7 +38,7 @@ export const PwaUpdateToast: React.FC = () => {
             type="button"
             onClick={handleUpdate}
             disabled={isUpdating}
-            className="px-3.5 py-1.5 rounded-lg bg-[#E05D26] hover:bg-[#C94E1B] text-white text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isUpdating ? 'animate-spin' : ''}`} />
             <span>{isUpdating ? 'Updating...' : 'Update & Reload'}</span>
