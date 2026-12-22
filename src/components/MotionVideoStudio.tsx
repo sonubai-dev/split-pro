@@ -1295,8 +1295,8 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
 
           <div className="flex items-center gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
             <span className="hidden md:inline">
-              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Space</kbd> Play Â·{' '}
-              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">â†/â†’</kbd> Slide Â·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Space</kbd> Play ·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">â†/â†’</kbd> Slide ·{' '}
               <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">C</kbd> Raw
             </span>
             <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
@@ -1314,7 +1314,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
               <span className="text-xs font-bold uppercase font-mono tracking-wider text-slate-900 dark:text-white">
-                CANVAS PREVIEW ({settings.aspectRatio} Â· {settings.resolution})
+                CANVAS PREVIEW ({settings.aspectRatio} · {settings.resolution})
               </span>
             </div>
             <div className="flex items-center gap-2 font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -1500,7 +1500,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               </div>
 
               <div className="text-slate-500 dark:text-slate-400">
-                {activeSlides.length} Slide{activeSlides.length !== 1 ? 's' : ''} Â· {settings.fps} FPS
+                {activeSlides.length} Slide{activeSlides.length !== 1 ? 's' : ''} · {settings.fps} FPS
               </div>
             </div>
           </div>
@@ -1595,7 +1595,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 VIDEO CONFIGURATION
               </span>
               <span className="text-[10px] font-mono text-[#10B981] dark:text-[#10B981]">
-                {settings.aspectRatio} Â· {settings.resolution}
+                {settings.aspectRatio} · {settings.resolution}
               </span>
             </div>
 
@@ -1748,7 +1748,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
               {settings.audio && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
-                    â™ª {settings.audio.name} {settings.audio.bpm ? `Â· ${settings.audio.bpm} BPM` : ''}
+                    â™ª {settings.audio.name} {settings.audio.bpm ? `· ${settings.audio.bpm} BPM` : ''}
                   </div>
                   {(settings.audio.beatTimesSec?.length ?? 0) >= 2 && (
                     <label className="flex items-center justify-between text-[11px] text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -2301,7 +2301,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                     </span>
                     <span className="font-mono text-[10px] text-slate-500 shrink-0">
                       {job.status === 'rendering'
-                        ? `${job.percentage}%${typeof job.etaSec === 'number' ? ` Â· ~${job.etaSec}s` : ''}`
+                        ? `${job.percentage}%${typeof job.etaSec === 'number' ? ` · ~${job.etaSec}s` : ''}`
                         : job.status === 'done'
                         ? 'DONE'
                         : job.status.toUpperCase()}
