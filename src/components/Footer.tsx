@@ -2,7 +2,7 @@ import React from 'react';
 import { LayoutGrid, Mail, Phone, MapPin, ExternalLink } from 'lucide-react';
 
 interface FooterProps {
-  onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
+  onNavigate?: (view: 'home' | 'slicer' | 'video' | 'misscall') => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {

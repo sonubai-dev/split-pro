@@ -34,8 +34,8 @@ interface AppHeaderProps {
   isExporting?: boolean;
   hasPanels: boolean;
   onGoHome?: () => void;
-  currentView?: 'home' | 'slicer' | 'video';
-  onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
+  currentView?: 'home' | 'slicer' | 'video' | 'misscall';
+  onNavigate?: (view: 'home' | 'slicer' | 'video' | 'misscall') => void;
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
@@ -114,6 +114,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               }`}
             >
               Motion Studio
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('misscall')}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                currentView === 'misscall'
+                  ? 'bg-[#062C22] text-[#F4F9F6] dark:bg-[#00E676]/15 dark:text-[#00E676] font-semibold'
+                  : 'hover:text-[#062C22] dark:hover:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5'
+              }`}
+            >
+              MissCall App
             </button>
             <button
               type="button"
@@ -368,6 +379,17 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           >
             <Film className="w-4 h-4 text-[#10B981]" />
             <span>Motion Reel Studio</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate('misscall');
+              setIsMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-[#062C22] dark:text-[#F4F9F6] hover:bg-white dark:hover:bg-[#041812] cursor-pointer"
+          >
+            <Smartphone className="w-4 h-4 text-[#10B981]" />
+            <span>MissCall Assistant App</span>
           </button>
         </div>
       )}
