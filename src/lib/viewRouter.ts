@@ -1,4 +1,4 @@
-export type AppView = 'home' | 'slicer' | 'video';
+export type AppView = 'home' | 'slicer' | 'video' | 'misscall';
 
 /**
  * Parses a URL hash fragment (e.g. `#/slicer?preset=carousel` or `#/video`) into a supported studio view.
@@ -9,6 +9,7 @@ export function parseViewFromHash(hash: string): AppView {
   const cleaned = hash.replace(/^#/, '').split('?')[0].replace(/\/+$/, '').toLowerCase();
   if (cleaned === '/slicer' || cleaned === 'slicer') return 'slicer';
   if (cleaned === '/video' || cleaned === 'video') return 'video';
+  if (cleaned === '/misscall' || cleaned === 'misscall') return 'misscall';
   return 'home';
 }
 
@@ -21,6 +22,8 @@ export function viewToHash(view: AppView): string {
       return '#/slicer';
     case 'video':
       return '#/video';
+    case 'misscall':
+      return '#/misscall';
     case 'home':
     default:
       return '#/';

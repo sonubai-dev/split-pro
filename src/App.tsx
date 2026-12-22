@@ -40,6 +40,9 @@ const AuthModal = lazy(() =>
 const ApiKeysModal = lazy(() =>
   import('./components/ApiKeysModal').then((m) => ({ default: m.ApiKeysModal }))
 );
+const MissCallHub = lazy(() =>
+  import('./components/misscall/MissCallHub').then((m) => ({ default: m.MissCallHub }))
+);
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="flex-1 flex items-center justify-center min-h-[60vh] bg-[#F4F9F6] dark:bg-[#041812]">
@@ -447,6 +450,8 @@ export default function App() {
               userId={user?.uid}
             />
           )}
+
+          {currentView === 'misscall' && <MissCallHub />}
 
           {currentView === 'slicer' &&
             (!image ? (

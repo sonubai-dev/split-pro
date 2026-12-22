@@ -32,7 +32,7 @@ interface LandingPageProps {
   onImageSelected?: (file: File) => void;
   onImagesSelected?: (files: File[]) => void;
   onSampleSelected?: (url: string, name: string) => void;
-  onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
+  onNavigate?: (view: 'home' | 'slicer' | 'video' | 'misscall') => void;
 }
 
 /**
@@ -575,6 +575,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span>Visit zellonai.online</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
+            </div>
+
+            {/* Solita Solutions Android Utility — MissCall Assistant */}
+            <div className="mt-5 pt-5 border-t border-[#D9EAE2] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#062C22] text-[#00E676] flex items-center justify-center shrink-0">
+                  <Smartphone className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-[#062C22]">MissCall Assistant</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#F4F9F6] border border-[#D9EAE2] text-[10px] font-mono font-semibold text-[#10B981]">
+                      ANDROID UTILITY • FREE LIFETIME
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#4A6B5E] mt-0.5">
+                    Smart Native Telephony Follow-Up — auto-send polite carrier SIM SMS on missed customer calls with 2s/5s/10s delay safeguard and Dual-SIM routing.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.('misscall')}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#00E676] hover:bg-[#10B981] text-[#031A14] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Open App &amp; Simulator</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <a
+                  href="/downloads/misscall-assistant.apk"
+                  download="misscall-assistant.apk"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#062C22] hover:bg-[#10B981] text-[#F4F9F6] hover:text-[#041812] text-xs font-bold transition-colors whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>APK (20.5 MB)</span>
+                </a>
+              </div>
             </div>
           </div>
         </section>
