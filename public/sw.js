@@ -1,7 +1,7 @@
 // VistaroAI Studio Service Worker — PWA & Offline Engine
-// Version: 2.1.0 (Network-First HTML, Cache-First Static Assets)
+// Version: 2.2.0 (Network-First HTML, Cache-First Static Assets)
 
-const CACHE_NAME = 'vistaro-cache-v2.1.0';
+const CACHE_NAME = 'vistaro-cache-v2.2.0';
 const OFFLINE_URL = '/';
 
 const PRECACHE_ASSETS = [
@@ -50,8 +50,15 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Ignore non-GET requests or browser extension/external schemas
-  if (request.method !== 'GET' || !url.protocol.startsWith('http')) {
+  // Ignore non-GET requests, external schemas, API routes, and Vite dev paths
+  if (
+    request.method !== 'GET' ||
+    !url.protocol.startsWith('http') ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@')
+  ) {
     return;
   }
 

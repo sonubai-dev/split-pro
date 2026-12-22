@@ -7,11 +7,13 @@
 import { calculateAutoSplitGrid, formatSliceFilename, estimateMemoryUsageMB } from './imageEngine';
 import { runAutomatedSplitTestSuite, validateSliceCoverage } from './splitValidation';
 import { EditorSettings, PanelSlice } from '../types';
+import * as firebaseAuthModule from './firebase';
+import { extractPosterFrameSafe } from './posterFrame';
 
 export interface AuditSuiteResult {
   testNumber: number;
   name: string;
-  category: 'Math' | 'Security' | 'Memory' | 'SEO' | 'Video' | 'State';
+  category: 'Math' | 'Security' | 'Memory' | 'SEO' | 'Video' | 'State' | 'API';
   passed: boolean;
   durationMs: number;
   details: string;
@@ -259,6 +261,60 @@ export function runSeniorEngineeringAudit(): {
     passed: t10Passed,
     durationMs: +(performance.now() - t10Start).toFixed(2),
     details: `Session states serialize cleanly without circular dependencies or data loss`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 11: Firebase Auth & Firestore Backend Exports Contract
+  // -------------------------------------------------------------
+  const t11Start = performance.now();
+  const hasAuthHelpers =
+    typeof firebaseAuthModule.signInWithGoogle === 'function' &&
+    typeof firebaseAuthModule.signUpWithEmail === 'function' &&
+    typeof firebaseAuthModule.signInWithEmail === 'function' &&
+    typeof firebaseAuthModule.resetPassword === 'function' &&
+    typeof firebaseAuthModule.logOut === 'function' &&
+    typeof firebaseAuthModule.hasFirebaseAuthConfig === 'boolean' &&
+    typeof firebaseAuthModule.hasFirebaseConfig === 'boolean';
+  results.push({
+    testNumber: 11,
+    name: 'Firebase Auth & Config Helpers Exported',
+    category: 'Security',
+    passed: hasAuthHelpers,
+    durationMs: +(performance.now() - t11Start).toFixed(2),
+    details: `Auth exports verified (hasFirebaseConfig=${firebaseAuthModule.hasFirebaseConfig})`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 12: Firestore Singleton Exported (Zero Credit/Admin Legacy Helpers)
+  // -------------------------------------------------------------
+  const t12Start = performance.now();
+  const exportedKeys = Object.keys(firebaseAuthModule);
+  const firestoreBackendOk =
+    exportedKeys.includes('db') &&
+    !exportedKeys.includes('getUserCredits') &&
+    !exportedKeys.includes('syncCreditsToFirestore') &&
+    !exportedKeys.includes('isUserSuperAdmin');
+  results.push({
+    testNumber: 12,
+    name: 'Firestore db Exported Without Legacy Credit/Admin Globals',
+    category: 'Security',
+    passed: firestoreBackendOk,
+    durationMs: +(performance.now() - t12Start).toFixed(2),
+    details: `firebase.ts exports=${exportedKeys.join(',')}`,
+  });
+
+  // -------------------------------------------------------------
+  // Test 13: Cross-Studio Poster Frame Utility Exported
+  // -------------------------------------------------------------
+  const t13Start = performance.now();
+  const hasPosterExtractor = typeof extractPosterFrameSafe === 'function';
+  results.push({
+    testNumber: 13,
+    name: 'Cross-Studio Poster Frame Utility Exported',
+    category: 'Video',
+    passed: hasPosterExtractor,
+    durationMs: +(performance.now() - t13Start).toFixed(2),
+    details: `extractPosterFrameSafe exported from src/lib/posterFrame.ts`,
   });
 
   const totalDurationMs = +(performance.now() - startTime).toFixed(2);

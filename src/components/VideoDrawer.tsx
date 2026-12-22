@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+﻿import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   X,
   Play,
@@ -541,7 +541,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
         {/* Drawer Header */}
         <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-[#1F2937] flex items-center justify-between shrink-0 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-900/30">
+            <div className="w-8 h-8 rounded-lg bg-[#00E676] text-[#041812] text-white flex items-center justify-center shadow-sm shadow-blue-900/30">
               <Film className="w-4 h-4" />
             </div>
             <div>
@@ -549,7 +549,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                 <h2 id="video-drawer-title" className="text-sm font-bold text-gray-900 dark:text-white font-mono uppercase tracking-wider">
                   Storyboard to Video
                 </h2>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-bold border border-blue-200 dark:border-blue-800">
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#10B981]/15 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-bold border border-[#10B981]/25 dark:border-blue-800">
                   LOCAL ENGINE
                 </span>
               </div>
@@ -582,13 +582,13 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                   key={name}
                   type="button"
                   onClick={() => handleApplyPreset(name)}
-                  className="p-2.5 rounded-lg border border-gray-200 dark:border-[#1F2937] hover:border-blue-500/60 dark:hover:border-blue-500/60 bg-gray-50 dark:bg-[#151D2C] hover:bg-blue-50/50 dark:hover:bg-blue-950/30 transition-all text-left flex flex-col justify-between min-h-[64px]"
+                  className="p-2.5 rounded-lg border border-gray-200 dark:border-[#1F2937] hover:border-[#00E676]/60 dark:hover:border-[#00E676]/60 bg-gray-50 dark:bg-[#151D2C] hover:bg-[#10B981]/10/50 dark:hover:bg-[#041812]/30 transition-all text-left flex flex-col justify-between min-h-[64px]"
                 >
                   <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
                     {name}
                   </span>
                   <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
-                    {VIDEO_PRESETS[name].aspectRatio} • {VIDEO_PRESETS[name].durationPerSlide}s
+                    {VIDEO_PRESETS[name].aspectRatio} â€¢ {VIDEO_PRESETS[name].durationPerSlide}s
                   </span>
                 </button>
               ))}
@@ -599,7 +599,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
           <div className="rounded-xl border border-gray-200 dark:border-[#1F2937] bg-gray-950 p-3 sm:p-4 space-y-3 shadow-inner">
             <div className="flex items-center justify-between text-xs text-gray-400 font-mono">
               <span className="flex items-center gap-1.5 font-bold text-white uppercase">
-                <Maximize2 className="w-3.5 h-3.5 text-blue-400" />
+                <Maximize2 className="w-3.5 h-3.5 text-[#00E676]" />
                 CANVAS PREVIEW
               </span>
               <span>
@@ -629,7 +629,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                   onClick={handleTogglePlay}
                   aria-label={isPlaying ? 'Pause' : 'Play'}
                   disabled={activeSlides.length === 0}
-                  className="w-10 h-10 rounded-lg bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shrink-0 transition-colors shadow-sm disabled:opacity-40"
+                  className="w-10 h-10 rounded-lg bg-[#00E676] text-[#041812] hover:bg-[#10B981] text-white flex items-center justify-center shrink-0 transition-colors shadow-sm disabled:opacity-40"
                 >
                   {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ml-0.5" />}
                 </button>
@@ -643,7 +643,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                   value={currentTime}
                   onChange={(e) => handleSeek(parseFloat(e.target.value))}
                   aria-label="Seek video playback"
-                  className="flex-1 accent-blue-600 h-2 bg-gray-800 rounded-lg cursor-pointer"
+                  className="flex-1 accent-[#00E676] h-2 bg-gray-800 rounded-lg cursor-pointer"
                 />
               </div>
 
@@ -661,8 +661,8 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
 
           {/* High memory warning banner if > 60s at 1080p */}
           {isHighMemoryWarning && (
-            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 text-amber-800 dark:text-amber-300 flex items-start gap-2.5 text-xs">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <div className="p-3 rounded-lg bg-[#FFD400]/10 dark:bg-amber-950/40 border border-[#FFD400]/30 dark:border-amber-900/60 text-amber-800 dark:text-amber-300 flex items-start gap-2.5 text-xs">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-[#10B981] dark:text-[#FFD400] mt-0.5" />
               <div>
                 <strong className="block font-semibold">High Memory Warning</strong>
                 Estimated render exceeds 60 seconds at 1080p. Browser memory usage may be elevated. If performance drops, consider switching to 720p or reducing slide durations.
@@ -672,8 +672,8 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
 
           {/* Fallback Notice */}
           {renderNotice && (
-            <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 text-blue-800 dark:text-blue-300 flex items-center gap-2 text-xs">
-              <Info className="w-4 h-4 shrink-0 text-blue-600 dark:text-blue-400" />
+            <div className="p-3 rounded-lg bg-[#10B981]/10 dark:bg-[#041812]/40 border border-[#10B981]/25 dark:border-[#10B981]/30/60 text-blue-800 dark:text-blue-300 flex items-center gap-2 text-xs">
+              <Info className="w-4 h-4 shrink-0 text-[#10B981] dark:text-[#00E676]" />
               <span>{renderNotice}</span>
             </div>
           )}
@@ -699,7 +699,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                       onClick={() => setSettings((s) => ({ ...s, aspectRatio: ar }))}
                       className={`py-1.5 text-xs font-semibold rounded min-h-[38px] transition-colors border ${
                         settings.aspectRatio === ar
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676]'
                           : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                       }`}
                     >
@@ -722,7 +722,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                       onClick={() => setSettings((s) => ({ ...s, resolution: res }))}
                       className={`py-1.5 text-xs font-semibold rounded min-h-[38px] transition-colors border ${
                         settings.resolution === res
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676]'
                           : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                       }`}
                     >
@@ -745,7 +745,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                       onClick={() => setSettings((s) => ({ ...s, fps }))}
                       className={`py-1.5 text-xs font-semibold rounded min-h-[38px] transition-colors border ${
                         settings.fps === fps
-                          ? 'bg-blue-600 text-white border-blue-600'
+                          ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676]'
                           : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                       }`}
                     >
@@ -774,7 +774,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                   onClick={() => setSettings((s) => ({ ...s, fitMode: 'cover' }))}
                   className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
                     settings.fitMode === 'cover'
-                      ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-bold'
+                      ? 'bg-white dark:bg-[#00E676] text-[#041812] text-[#10B981] dark:text-white shadow-xs font-bold'
                       : 'text-gray-600 dark:text-gray-400'
                   }`}
                 >
@@ -785,7 +785,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                   onClick={() => setSettings((s) => ({ ...s, fitMode: 'contain' }))}
                   className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
                     settings.fitMode === 'contain'
-                      ? 'bg-white dark:bg-blue-600 text-blue-600 dark:text-white shadow-xs font-bold'
+                      ? 'bg-white dark:bg-[#00E676] text-[#041812] text-[#10B981] dark:text-white shadow-xs font-bold'
                       : 'text-gray-600 dark:text-gray-400'
                   }`}
                 >
@@ -800,7 +800,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                 <span className="font-medium text-gray-700 dark:text-gray-300">
                   Duration per Slide:
                 </span>
-                <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                <span className="font-mono font-bold text-[#10B981] dark:text-[#00E676]">
                   {settings.durationPerSlide} seconds
                 </span>
               </div>
@@ -813,7 +813,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                 onChange={(e) =>
                   setSettings((s) => ({ ...s, durationPerSlide: parseFloat(e.target.value) }))
                 }
-                className="w-full accent-blue-600 h-2 bg-gray-200 dark:bg-gray-800 rounded-lg cursor-pointer"
+                className="w-full accent-[#00E676] h-2 bg-gray-200 dark:bg-gray-800 rounded-lg cursor-pointer"
               />
             </div>
 
@@ -854,7 +854,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                       transitionDuration: parseFloat(e.target.value),
                     }))
                   }
-                  className="w-full accent-blue-600 h-2 bg-gray-200 dark:bg-gray-800 rounded-lg cursor-pointer mt-3"
+                  className="w-full accent-[#00E676] h-2 bg-gray-200 dark:bg-gray-800 rounded-lg cursor-pointer mt-3"
                 />
               </div>
 
@@ -884,7 +884,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => handleApplyMotionToAll(settings.motionDefault)}
-                  className="text-[11px] font-mono text-blue-600 dark:text-blue-400 hover:underline"
+                  className="text-[11px] font-mono text-[#10B981] dark:text-[#00E676] hover:underline"
                 >
                   Apply to all slides
                 </button>
@@ -910,7 +910,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                     }}
                     className={`py-1.5 px-2 rounded text-xs font-medium capitalize transition-colors border ${
                       settings.motionDefault === m
-                        ? 'bg-blue-600 text-white border-blue-600 font-bold'
+                        ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676] font-bold'
                         : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                     }`}
                   >
@@ -926,8 +926,8 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                 Soundtrack (Optional Audio)
               </span>
               {!settings.audio ? (
-                <label className="flex items-center justify-center gap-2 p-3 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-lg hover:border-blue-500 dark:hover:border-blue-500 cursor-pointer bg-white dark:bg-[#111827] transition-colors min-h-[44px]">
-                  <Music className="w-4 h-4 text-blue-500" />
+                <label className="flex items-center justify-center gap-2 p-3 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-lg hover:border-[#00E676] dark:hover:border-[#00E676] cursor-pointer bg-white dark:bg-[#111827] transition-colors min-h-[44px]">
+                  <Music className="w-4 h-4 text-[#10B981]" />
                   <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
                     Upload MP3 / WAV / M4A Audio
                   </span>
@@ -939,10 +939,10 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                   />
                 </label>
               ) : (
-                <div className="p-2.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-2">
+                <div className="p-2.5 rounded-lg bg-[#10B981]/10 dark:bg-[#041812]/40 border border-[#10B981]/25 dark:border-blue-800 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-mono font-medium text-blue-900 dark:text-blue-300 truncate max-w-[220px]">
-                      🎵 {settings.audio.name}
+                      ðŸŽµ {settings.audio.name}
                     </span>
                     <button
                       type="button"
@@ -964,7 +964,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                             audio: s.audio ? { ...s.audio, loop: e.target.checked } : undefined,
                           }))
                         }
-                        className="rounded text-blue-600"
+                        className="rounded text-[#10B981]"
                       />
                       <span>Loop Audio</span>
                     </label>
@@ -978,7 +978,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                             audio: s.audio ? { ...s.audio, fadeOut: e.target.checked } : undefined,
                           }))
                         }
-                        className="rounded text-blue-600"
+                        className="rounded text-[#10B981]"
                       />
                       <span>Fade Out at End</span>
                     </label>
@@ -1022,7 +1022,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                           checked={slide.included}
                           onChange={() => handleToggleInclude(idx)}
                           aria-label={`Include slide ${idx + 1}`}
-                          className="w-4 h-4 rounded text-blue-600 cursor-pointer"
+                          className="w-4 h-4 rounded text-[#10B981] cursor-pointer"
                         />
 
                         {/* Thumbnail */}
@@ -1044,8 +1044,8 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                             Slide #{idx + 1}: {panel?.customName || panel?.filename || `Panel ${idx + 1}`}
                           </span>
                           <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
-                            Motion: <strong className="text-blue-600 dark:text-blue-400 capitalize">{slide.motion.replace('_', ' ')}</strong>
-                            {slide.caption?.text && ' • Has Caption'}
+                            Motion: <strong className="text-[#10B981] dark:text-[#00E676] capitalize">{slide.motion.replace('_', ' ')}</strong>
+                            {slide.caption?.text && ' â€¢ Has Caption'}
                           </span>
                         </div>
                       </div>
@@ -1108,7 +1108,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                                 onClick={() => handleUpdateSlideMotion(idx, m)}
                                 className={`py-1 text-[11px] font-mono rounded capitalize transition-colors border ${
                                   slide.motion === m
-                                    ? 'bg-blue-600 text-white border-blue-600 font-bold'
+                                    ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676] font-bold'
                                     : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                                 }`}
                               >
@@ -1146,7 +1146,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                                       onClick={() => handleUpdateSlideCaption(idx, { position: pos })}
                                       className={`py-1 text-[10px] font-mono rounded capitalize border ${
                                         slide.caption?.position === pos
-                                          ? 'bg-blue-600 text-white border-blue-600'
+                                          ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676]'
                                           : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                                       }`}
                                     >
@@ -1167,7 +1167,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                                       onClick={() => handleUpdateSlideCaption(idx, { size: sz })}
                                       className={`py-1 text-[10px] font-mono rounded capitalize border ${
                                         (slide.caption?.size || 'medium') === sz
-                                          ? 'bg-blue-600 text-white border-blue-600'
+                                          ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676]'
                                           : 'bg-white dark:bg-[#111827] text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#374151]'
                                       }`}
                                     >
@@ -1207,18 +1207,18 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
         {/* Sticky Footer Export Bar */}
         <div className="p-4 border-t border-gray-200 dark:border-[#1F2937] bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md shrink-0 space-y-2">
           {isRendering && renderProgress && (
-            <div className="space-y-1.5 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800">
+            <div className="space-y-1.5 p-3 rounded-lg bg-[#10B981]/10 dark:bg-[#041812]/40 border border-[#10B981]/25 dark:border-blue-800">
               <div className="flex justify-between text-xs font-mono">
                 <span className="font-semibold text-blue-900 dark:text-blue-300">
                   {renderProgress.stage}
                 </span>
-                <span className="font-bold text-blue-600 dark:text-blue-400">
+                <span className="font-bold text-[#10B981] dark:text-[#00E676]">
                   {renderProgress.percentage}%
                 </span>
               </div>
               <div className="w-full bg-blue-200 dark:bg-blue-900 rounded-full h-2 overflow-hidden">
                 <div
-                  className="bg-blue-600 h-2 rounded-full transition-all duration-150"
+                  className="bg-[#00E676] text-[#041812] h-2 rounded-full transition-all duration-150"
                   style={{ width: `${renderProgress.percentage}%` }}
                 />
               </div>
@@ -1231,11 +1231,11 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                 type="button"
                 onClick={handleStartRender}
                 disabled={activeSlides.length === 0}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-xs uppercase tracking-wider bg-blue-600 hover:bg-blue-500 text-white shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-40"
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-xs uppercase tracking-wider bg-[#00E676] text-[#041812] hover:bg-[#10B981] text-white shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2 min-h-[44px] disabled:opacity-40"
               >
                 <Film className="w-4 h-4 text-white" />
                 <span>
-                  Export Video ({settings.aspectRatio} • {settings.resolution})
+                  Export Video ({settings.aspectRatio} â€¢ {settings.resolution})
                 </span>
               </button>
             ) : (

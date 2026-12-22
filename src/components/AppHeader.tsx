@@ -1,28 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { subscribeMcpBridgeStatus } from '../agent/tools';
-import { isUserSuperAdmin } from '../lib/firebase';
+import React, { useState } from 'react';
 import { usePwa } from '../lib/pwa';
 import {
   Scissors,
   Moon,
   Sun,
   Keyboard,
-  ShieldCheck,
   PlusCircle,
   Download,
-  FileArchive,
-  Sparkles,
   History,
-  Bot,
   User as UserIcon,
   LogOut,
   Menu,
   X,
-  Home,
-  LayoutDashboard,
   Film,
   MoreHorizontal,
   ArrowRight,
+  Key,
+  LayoutGrid,
+  ExternalLink,
+  Smartphone,
 } from 'lucide-react';
 
 interface AppHeaderProps {
@@ -30,8 +26,6 @@ interface AppHeaderProps {
   toggleTheme: () => void;
   onOpenShortcuts: () => void;
   onOpenRecentExports?: () => void;
-  onOpenAgent?: () => void;
-  isAgentPaused?: boolean;
   hasImage: boolean;
   batchCount?: number;
   onNewImage: () => void;
@@ -40,12 +34,12 @@ interface AppHeaderProps {
   isExporting?: boolean;
   hasPanels: boolean;
   onGoHome?: () => void;
-  currentView?: 'home' | 'dashboard' | 'slicer' | 'video';
-  onNavigate?: (view: 'home' | 'dashboard' | 'slicer' | 'video') => void;
+  currentView?: 'home' | 'slicer' | 'video';
+  onNavigate?: (view: 'home' | 'slicer' | 'video') => void;
   user?: any;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
-  onOpenAdminPanel?: () => void;
+  onOpenApiKeys?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -53,76 +47,59 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   toggleTheme,
   onOpenShortcuts,
   onOpenRecentExports,
-  onOpenAgent,
-  isAgentPaused = false,
   hasImage,
-  batchCount,
   onNewImage,
-  onExportAll,
-  onDownloadAllZip,
-  isExporting = false,
-  hasPanels,
   onGoHome,
   currentView = 'home',
   onNavigate,
   user,
   onOpenAuth,
   onSignOut,
-  onOpenAdminPanel,
+  onOpenApiKeys,
 }) => {
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isUtilitiesMenuOpen, setIsUtilitiesMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isMcpBridgeLive, setIsMcpBridgeLive] = useState(false);
   const { canInstall, promptInstall } = usePwa();
 
-  useEffect(() => {
-    return subscribeMcpBridgeStatus((live) => setIsMcpBridgeLive(live));
-  }, []);
-
-  const isSuperAdmin = isUserSuperAdmin(user) || user?.role === 'super_admin' || user?.role === 'admin';
+  const scrollToSection = (sectionId: string) => {
+    if (currentView !== 'home' && onNavigate) {
+      onNavigate('home');
+      setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+      }, 120);
+    } else {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/90 dark:bg-[#0B0E14]/90 backdrop-blur-md text-slate-800 dark:text-slate-100 select-none transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-12 flex items-center justify-between gap-4">
-        {/* Left: Minimal Geometric Brand mark */}
+    <header className="sticky top-0 z-40 w-full border-b border-[#E5EFEA] dark:border-[#10B981]/20 bg-white/95 dark:bg-[#07221B]/95 backdrop-blur-md text-[#031A14] dark:text-[#F4F9F6] select-none transition-colors">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-13 flex items-center justify-between gap-3">
+        {/* Left: Emerald Grid-Slice Brand Mark */}
         <div
           id="app-logo-brand"
           onClick={() => (onNavigate ? onNavigate('home') : onGoHome?.())}
-          className="flex items-center gap-2 cursor-pointer group shrink-0"
+          className="flex items-center gap-2.5 cursor-pointer group shrink-0"
         >
-          <div className="w-6 h-6 bg-[#0B0E14] dark:bg-white text-white dark:text-[#0B0E14] rounded-md flex items-center justify-center font-bold text-xs shadow-2xs group-hover:scale-105 transition-transform tracking-tight">
-            V
+          <div className="w-7 h-7 bg-[#062C22] dark:bg-[#00E676] text-[#00E676] dark:text-[#041812] rounded-lg flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+            <LayoutGrid className="w-4 h-4" />
           </div>
-          <span className="text-sm font-bold tracking-tight text-slate-950 dark:text-white">
-            Vistaro
-          </span>
-          <span className="hidden sm:inline text-[9px] font-mono tracking-wider text-[#E05D26] uppercase font-semibold">
-            PRO
+          <span className="text-[15px] font-extrabold tracking-[-0.03em] text-[#062C22] dark:text-[#F4F9F6]">
+            VistaroAI
           </span>
         </div>
 
-        {/* Center: Minimalist Pill Navigation */}
+        {/* Center: Clean Global Links */}
         {onNavigate && (
-          <nav className="hidden md:flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800/80 text-[11px] font-medium">
-            <button
-              type="button"
-              onClick={() => onNavigate('home')}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
-                currentView === 'home'
-                  ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              Home
-            </button>
+          <nav className="hidden md:flex items-center gap-1 text-xs font-medium text-[#4A6B5E] dark:text-[#8FB0A3]">
             <button
               type="button"
               onClick={() => onNavigate('slicer')}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                 currentView === 'slicer'
-                  ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                  ? 'bg-[#062C22] text-[#F4F9F6] dark:bg-[#00E676]/15 dark:text-[#00E676] font-semibold'
+                  : 'hover:text-[#062C22] dark:hover:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5'
               }`}
             >
               Slicer
@@ -130,65 +107,72 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('video')}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                 currentView === 'video'
-                  ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
+                  ? 'bg-[#062C22] text-[#F4F9F6] dark:bg-[#00E676]/15 dark:text-[#00E676] font-semibold'
+                  : 'hover:text-[#062C22] dark:hover:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5'
               }`}
             >
-              Motion Video
+              Motion Studio
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('dashboard')}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
-                currentView === 'dashboard'
-                  ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
-              }`}
+              onClick={() => scrollToSection('how-it-works')}
+              className="px-3 py-1.5 rounded-lg hover:text-[#062C22] dark:hover:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
             >
-              Dashboard
+              How It Works
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('faq')}
+              className="px-3 py-1.5 rounded-lg hover:text-[#062C22] dark:hover:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              FAQ
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection('contact')}
+              className="px-3 py-1.5 rounded-lg hover:text-[#062C22] dark:hover:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+            >
+              Contact
             </button>
           </nav>
         )}
 
-        {/* Right Actions: Clean, Grouped & Minimal */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* Studio Contextual Action if on Slicer */}
-          {currentView === 'slicer' && hasImage && (
-            <button
-              id="btn-header-new-image"
-              type="button"
-              onClick={onNewImage}
-              className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-              title="Add or upload another image"
-            >
-              <PlusCircle className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-              <span className="hidden sm:inline">New Image</span>
-            </button>
-          )}
-
-          {/* Primary CTA if on Landing Page */}
+        {/* Right: Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {currentView === 'home' && onNavigate && (
             <button
               type="button"
               onClick={() => onNavigate('slicer')}
-              className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold rounded-lg text-white bg-[#E05D26] hover:bg-[#C94E1B] shadow-2xs transition-all cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full bg-[#00E676] hover:bg-[#10B981] text-[#031A14] text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shadow-[0_4px_14px_rgba(0,230,118,0.4)]"
             >
-              <span>Open Studio</span>
-              <ArrowRight className="w-3 h-3" />
+              <span>Open Slicer</span>
+              <ArrowRight className="w-3.5 h-3.5 hidden sm:inline" />
             </button>
           )}
 
-          {/* Utilities Dropdown Menu [ ··· ] */}
+          {hasImage && (
+            <button
+              id="btn-header-new-image"
+              type="button"
+              onClick={onNewImage}
+              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#062C22] dark:text-[#F4F9F6] bg-white dark:bg-[#041812] border border-[#D9EAE2] dark:border-[#10B981]/25 hover:border-[#10B981] transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+              title="Load a new image"
+            >
+              <PlusCircle className="w-3.5 h-3.5 text-[#10B981]" />
+              <span className="hidden sm:inline">New Image</span>
+            </button>
+          )}
+
+          {/* Overflow Utilities Menu */}
           <div className="relative">
             <button
-              id="btn-header-utilities"
               type="button"
               onClick={() => setIsUtilitiesMenuOpen(!isUtilitiesMenuOpen)}
-              aria-label="More tools & utilities"
-              className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
-              title="Utilities & Preferences"
+              className="p-1.5 rounded-lg text-[#4A6B5E] dark:text-[#8FB0A3] hover:text-[#062C22] dark:hover:text-white hover:bg-[#062C22]/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+              title="Tools & Utilities"
+              aria-label="Tools and Utilities"
             >
               <MoreHorizontal className="w-4 h-4" />
             </button>
@@ -196,56 +180,67 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             {isUtilitiesMenuOpen && (
               <div
                 onClick={() => setIsUtilitiesMenuOpen(false)}
-                className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#111827] rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 p-1.5 z-50 text-xs animate-in fade-in slide-in-from-top-1"
+                className="absolute right-0 mt-2 w-52 bg-white dark:bg-[#07221B] rounded-xl shadow-editorial border border-[#D9EAE2] dark:border-[#10B981]/25 p-1.5 z-50 text-xs"
               >
-                {/* Recent Exports */}
                 {onOpenRecentExports && (
                   <button
                     type="button"
                     onClick={onOpenRecentExports}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer font-medium"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#F4F9F6] dark:hover:bg-[#041812] transition-colors cursor-pointer font-medium"
                   >
-                    <History className="w-3.5 h-3.5 text-[#E05D26]" />
+                    <History className="w-3.5 h-3.5 text-[#10B981]" />
                     <span>Recent Exports</span>
                   </button>
                 )}
 
-                {/* Keyboard Shortcuts */}
                 <button
                   type="button"
                   onClick={onOpenShortcuts}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer font-medium"
+                  className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#F4F9F6] dark:hover:bg-[#041812] transition-colors cursor-pointer font-medium"
                 >
-                  <Keyboard className="w-3.5 h-3.5 text-slate-400" />
+                  <Keyboard className="w-3.5 h-3.5 text-[#4A6B5E] dark:text-[#8FB0A3]" />
                   <span>Keyboard Shortcuts</span>
                 </button>
 
-                {/* MCP Remote Agent Bridge status */}
-                {onOpenAgent && (
+                {onOpenApiKeys && (
                   <button
                     type="button"
-                    onClick={onOpenAgent}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer font-medium"
+                    onClick={onOpenApiKeys}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#F4F9F6] dark:hover:bg-[#041812] transition-colors cursor-pointer font-medium"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Bot className="w-3.5 h-3.5 text-slate-400" />
-                      <span>MCP Bridge</span>
-                    </div>
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        isMcpBridgeLive ? 'bg-emerald-500' : 'bg-slate-400'
-                      }`}
-                      title={isMcpBridgeLive ? 'MCP Port 3002 Live' : 'MCP Offline'}
-                    />
+                    <Key className="w-3.5 h-3.5 text-[#10B981]" />
+                    <span>AI Integrations &amp; API Keys</span>
                   </button>
                 )}
 
-                {/* PWA Install */}
+                <a
+                  href="https://github.com/sonubai-dev/split-pro/releases/latest/download/vistaro-android.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#F4F9F6] dark:hover:bg-[#041812] transition-colors cursor-pointer font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    <Smartphone className="w-3.5 h-3.5 text-[#10B981]" />
+                    <span>Android App (.APK)</span>
+                  </span>
+                  <ExternalLink className="w-3 h-3 text-[#10B981]" />
+                </a>
+
+                <a
+                  href="https://zellonai.online/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#F4F9F6] dark:hover:bg-[#041812] transition-colors cursor-pointer font-medium"
+                >
+                  <span>ZellonAI (Review SaaS)</span>
+                  <ExternalLink className="w-3 h-3 text-[#10B981]" />
+                </a>
+
                 {canInstall && (
                   <button
                     type="button"
                     onClick={promptInstall}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#E05D26] hover:bg-amber-500/10 transition-colors cursor-pointer font-semibold"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[#10B981] hover:bg-[#10B981]/10 transition-colors cursor-pointer font-semibold"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Install App (PWA)</span>
@@ -261,29 +256,33 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle Theme"
-            className="p-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-[#4A6B5E] dark:text-[#8FB0A3] hover:text-[#062C22] dark:hover:text-white hover:bg-[#062C22]/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
             title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`}
           >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-700" />}
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-[#FFD400]" />
+            ) : (
+              <Moon className="w-4 h-4 text-[#062C22]" />
+            )}
           </button>
 
-          {/* User Auth Section */}
+          {/* User Auth */}
           {user ? (
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                className="flex items-center p-0.5 rounded-full hover:ring-2 hover:ring-slate-400/40 transition-all cursor-pointer"
+                className="flex items-center p-0.5 rounded-full hover:ring-2 hover:ring-[#10B981]/50 transition-all cursor-pointer"
                 title={user.displayName || user.email || 'User Account'}
               >
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt={user.displayName || 'Avatar'}
-                    className="w-6 h-6 rounded-full object-cover border border-slate-300 dark:border-slate-700"
+                    className="w-6 h-6 rounded-full object-cover border border-[#D9EAE2] dark:border-[#10B981]/30"
                   />
                 ) : (
-                  <div className="w-6 h-6 rounded-full bg-[#0B0E14] dark:bg-white text-white dark:text-[#0B0E14] font-bold text-[10px] flex items-center justify-center">
+                  <div className="w-6 h-6 rounded-full bg-[#062C22] dark:bg-[#00E676] text-[#F4F9F6] dark:text-[#041812] font-bold text-[10px] flex items-center justify-center">
                     {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
                   </div>
                 )}
@@ -292,36 +291,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               {isUserMenuOpen && (
                 <div
                   onClick={() => setIsUserMenuOpen(false)}
-                  className="absolute right-0 mt-2 w-56 bg-white dark:bg-[#111827] rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 p-2 z-50 text-xs animate-in fade-in slide-in-from-top-1"
+                  className="absolute right-0 mt-2 w-56 bg-white dark:bg-[#07221B] rounded-xl shadow-editorial border border-[#D9EAE2] dark:border-[#10B981]/25 p-2 z-50 text-xs"
                 >
-                  <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
-                    <p className="font-semibold text-slate-900 dark:text-white truncate">
+                  <div className="px-3 py-2 border-b border-[#D9EAE2] dark:border-[#10B981]/15">
+                    <p className="font-semibold text-[#062C22] dark:text-white truncate">
                       {user.displayName || 'Creator'}
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    <p className="text-[11px] text-[#4A6B5E] dark:text-[#8FB0A3] truncate">
                       {user.email}
                     </p>
-                    {isSuperAdmin && (
-                      <span className="inline-block mt-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-300 dark:border-emerald-800">
-                        Super Admin
-                      </span>
-                    )}
                   </div>
-                  {onOpenAdminPanel && (
-                    <div className="py-1 border-b border-slate-100 dark:border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsUserMenuOpen(false);
-                          onOpenAdminPanel();
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors cursor-pointer font-medium"
-                      >
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#E05D26]" />
-                        <span>Admin Console</span>
-                      </button>
-                    </div>
-                  )}
                   <div className="pt-1">
                     <button
                       type="button"
@@ -329,7 +308,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                         setIsUserMenuOpen(false);
                         onSignOut?.();
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       <span>Sign Out</span>
@@ -343,73 +322,41 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <button
                 type="button"
                 onClick={onOpenAuth}
-                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all cursor-pointer"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#062C22]/5 dark:hover:bg-white/5 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <UserIcon className="w-3.5 h-3.5" />
-                <span>Sign In</span>
+                <UserIcon className="w-3.5 h-3.5 text-[#10B981]" />
+                <span className="hidden sm:inline">Sign In</span>
               </button>
             )
           )}
 
-          {/* Mobile Navigation Toggle */}
+          {/* Mobile Menu Toggle */}
           {onNavigate && (
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="md:hidden p-1.5 rounded-lg text-[#4A6B5E] dark:text-[#8FB0A3] hover:text-[#062C22] dark:hover:text-white cursor-pointer"
               aria-label="Toggle Mobile Menu"
-              className="md:hidden p-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
-              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           )}
         </div>
       </div>
 
-      {/* Mobile Navigation Dropdown */}
+      {/* Mobile Dropdown Drawer */}
       {isMobileMenuOpen && onNavigate && (
-        <div className="md:hidden border-t border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-[#0B0E14]/95 backdrop-blur-md px-4 py-3 space-y-1 animate-in fade-in slide-in-from-top-1 shadow-lg text-xs">
-          {canInstall && (
-            <button
-              type="button"
-              onClick={() => {
-                promptInstall();
-                setIsMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-white bg-[#E05D26] hover:bg-[#C94E1B] transition-all cursor-pointer shadow-xs mb-2"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>Install Vistaro (PWA)</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('home');
-              setIsMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              currentView === 'home'
-                ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-            }`}
-          >
-            <Home className="w-3.5 h-3.5" />
-            <span>Home</span>
-          </button>
+        <div className="md:hidden border-t border-[#D9EAE2] dark:border-[#10B981]/20 bg-[#F4F9F6] dark:bg-[#07221B] px-4 py-3 space-y-1.5 text-xs">
           <button
             type="button"
             onClick={() => {
               onNavigate('slicer');
               setIsMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              currentView === 'slicer'
-                ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-            }`}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-[#062C22] dark:text-[#F4F9F6] hover:bg-white dark:hover:bg-[#041812] cursor-pointer"
           >
-            <Scissors className="w-3.5 h-3.5" />
-            <span>Storyboard Slicer</span>
+            <Scissors className="w-4 h-4 text-[#10B981]" />
+            <span>Grid Slicer Studio</span>
           </button>
           <button
             type="button"
@@ -417,43 +364,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               onNavigate('video');
               setIsMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              currentView === 'video'
-                ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-            }`}
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-[#062C22] dark:text-[#F4F9F6] hover:bg-white dark:hover:bg-[#041812] cursor-pointer"
           >
-            <Film className="w-3.5 h-3.5" />
-            <span>Motion Video Studio</span>
+            <Film className="w-4 h-4 text-[#10B981]" />
+            <span>Motion Reel Studio</span>
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              onNavigate('dashboard');
-              setIsMobileMenuOpen(false);
-            }}
-            className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              currentView === 'dashboard'
-                ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-950 dark:text-white'
-                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50'
-            }`}
-          >
-            <LayoutDashboard className="w-3.5 h-3.5" />
-            <span>Dashboard</span>
-          </button>
-          {onOpenAdminPanel && (
-            <button
-              type="button"
-              onClick={() => {
-                onOpenAdminPanel();
-                setIsMobileMenuOpen(false);
-              }}
-              className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg font-semibold text-[#E05D26] bg-[#E05D26]/10 hover:bg-[#E05D26]/20 transition-all cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin Console</span>
-            </button>
-          )}
         </div>
       )}
     </header>

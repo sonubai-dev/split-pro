@@ -83,8 +83,14 @@ export function formatSliceFilename({
   ext?: string;
   timestamp?: string | number;
 }): string {
-  const cleanExt = ext.replace(/^\./, '').toLowerCase() === 'jpeg' ? 'jpg' : ext.replace(/^\./, '').toLowerCase();
-  const cleanPrefix = (prefix || 'panel').trim();
+  const cleanExt = ext.replace(/^\./, '').toLowerCase() === 'jpeg' ? 'jpg' : ext.replace(/^\./, '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+  const basePrefix = (prefix || 'panel').split(/[/\\]/).pop() || 'panel';
+  const cleanPrefix =
+    basePrefix
+      .trim()
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+      .replace(/\.{2,}/g, '')
+      .replace(/^\.+/, '') || 'panel';
   const padIndex = String(index + 1).padStart(2, '0');
   const padRow = String(row + 1).padStart(2, '0');
   const padCol = String(col + 1).padStart(2, '0');

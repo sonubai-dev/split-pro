@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { FileText, X, Check, FileCheck } from 'lucide-react';
 import { PdfExportOptions } from '../types';
 
@@ -44,7 +44,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-[#1E293B] bg-gray-50 dark:bg-[#0A0F1D]">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-600/20 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30">
+            <div className="p-2 rounded-lg bg-[#10B981]/15 dark:bg-[#00E676] text-[#041812]/20 text-[#10B981] dark:text-[#00E676] border border-[#10B981]/25 dark:border-[#00E676]/30">
               <FileText className="w-5 h-5" />
             </div>
             <div>
@@ -85,7 +85,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
                   onClick={() => setOrientation(opt.id as any)}
                   className={`py-2 px-2.5 rounded-lg border text-center font-medium transition-all ${
                     orientation === opt.id
-                      ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                      ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676] shadow-sm'
                       : 'bg-gray-50 dark:bg-[#1E293B]/60 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#334155] hover:border-gray-400'
                   }`}
                 >
@@ -102,8 +102,8 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
             </label>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { id: 'a4', label: 'A4 (210 × 297 mm)' },
-                { id: 'letter', label: 'US Letter (8.5 × 11 in)' },
+                { id: 'a4', label: 'A4 (210 Ã— 297 mm)' },
+                { id: 'letter', label: 'US Letter (8.5 Ã— 11 in)' },
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -111,7 +111,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
                   onClick={() => setPageSize(opt.id as any)}
                   className={`py-2 px-2.5 rounded-lg border text-center font-medium transition-all ${
                     pageSize === opt.id
-                      ? 'bg-blue-600 text-white border-blue-500 shadow-sm'
+                      ? 'bg-[#00E676] text-[#041812] text-white border-[#00E676] shadow-sm'
                       : 'bg-gray-50 dark:bg-[#1E293B]/60 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-[#334155] hover:border-gray-400'
                   }`}
                 >
@@ -130,10 +130,10 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
             {/* One panel per page */}
             <div className="flex items-center justify-between p-2.5 rounded-lg bg-gray-50 dark:bg-[#1E293B]/40 border border-gray-200 dark:border-[#334155]">
               <div className="flex items-center gap-2">
-                <FileCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <FileCheck className="w-4 h-4 text-[#10B981] dark:text-[#00E676]" />
                 <span className="text-gray-800 dark:text-gray-200">One panel per page</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#10B981]/10 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-[#10B981]/25 dark:border-blue-800/50">
                 1:1 Page Order
               </span>
             </div>
@@ -144,7 +144,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
                 type="checkbox"
                 checked={fitToPage}
                 onChange={(e) => setFitToPage(e.target.checked)}
-                className="w-4 h-4 rounded text-blue-600 focus:ring-0 cursor-pointer accent-blue-600"
+                className="w-4 h-4 rounded text-[#10B981] focus:ring-0 cursor-pointer accent-[#00E676]"
               />
               <div className="flex-1">
                 <span className="text-gray-800 dark:text-gray-200 font-medium block">Fit panel to page</span>
@@ -170,7 +170,7 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
             type="button"
             onClick={handleConfirm}
             disabled={isExporting}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-all active:scale-[0.98]"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#00E676] text-[#041812] hover:bg-[#10B981] text-white shadow-md transition-all active:scale-[0.98]"
           >
             {isExporting ? (
               <span>Generating PDF...</span>

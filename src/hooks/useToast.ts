@@ -5,7 +5,7 @@ export function useToast() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const addToast = useCallback(
-    (title: string, description?: string, type: ToastMessage['type'] = 'info', duration = 3500) => {
+    (title: string, description?: string, type: ToastMessage['type'] = 'info', duration = 2500) => {
       const id = 'toast_' + Math.random().toString(36).substring(2, 9);
       const newToast: ToastMessage = { id, title, description, type, duration };
 

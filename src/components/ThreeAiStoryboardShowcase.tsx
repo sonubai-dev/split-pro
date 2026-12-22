@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+﻿import React, { useEffect, useRef, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { Sparkles, Play, Pause, RotateCw, Smartphone, Layers, ArrowRight, Check } from 'lucide-react';
 import { getBrandProductStoryboardSample } from '../lib/sampleArtGenerator';
@@ -42,9 +42,9 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
 
   // Continuous Seamless Wave connecting panels 0, 1, 2
   ctx.save();
-  ctx.shadowColor = '#E05D26';
+  ctx.shadowColor = '#10B981';
   ctx.shadowBlur = 18;
-  ctx.strokeStyle = '#E05D26';
+  ctx.strokeStyle = '#10B981';
   ctx.lineWidth = 6;
   ctx.beginPath();
   if (index === 0) {
@@ -71,7 +71,7 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
 
   // Panel Header
   ctx.font = 'bold 16px monospace';
-  ctx.fillStyle = '#E05D26';
+  ctx.fillStyle = '#10B981';
   ctx.fillText(`AI STORYBOARD // 0${index + 1}`, 45, 65);
 
   const titles = ['THE VISION', 'THE CRAFT', 'THE LAUNCH'];
@@ -97,7 +97,7 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
     ctx.arc(cx, cy, 80, 0, Math.PI * 2);
     ctx.fillStyle = '#111622';
     ctx.fill();
-    ctx.strokeStyle = '#E05D26';
+    ctx.strokeStyle = '#10B981';
     ctx.lineWidth = 4;
     ctx.stroke();
 
@@ -111,7 +111,7 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
     ctx.roundRect(cx - 75, cy - 75, 150, 150, 24);
     ctx.fillStyle = '#111622';
     ctx.fill();
-    ctx.strokeStyle = '#E05D26';
+    ctx.strokeStyle = '#10B981';
     ctx.lineWidth = 4;
     ctx.stroke();
 
@@ -119,7 +119,7 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
     ctx.moveTo(cx - 30, cy);
     ctx.lineTo(cx - 5, cy + 25);
     ctx.lineTo(cx + 35, cy - 25);
-    ctx.strokeStyle = '#E05D26';
+    ctx.strokeStyle = '#10B981';
     ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -129,12 +129,12 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
     ctx.arc(cx, cy, 80, 0, Math.PI * 2);
     ctx.fillStyle = '#111622';
     ctx.fill();
-    ctx.strokeStyle = '#E05D26';
+    ctx.strokeStyle = '#10B981';
     ctx.lineWidth = 4;
     ctx.stroke();
 
     ctx.font = '900 38px sans-serif';
-    ctx.fillStyle = '#E05D26';
+    ctx.fillStyle = '#10B981';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('100%', cx, cy - 10);
@@ -147,14 +147,14 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.font = 'bold 14px monospace';
-  ctx.fillStyle = '#E05D26';
-  const bottomLabels = ['SWIPE NEXT →', '← CONTINUOUS FLOW →', '← READY FOR REELS'];
+  ctx.fillStyle = '#10B981';
+  const bottomLabels = ['SWIPE NEXT â†’', 'â† CONTINUOUS FLOW â†’', 'â† READY FOR REELS'];
   ctx.fillText(bottomLabels[index], 45, 615);
 
   ctx.textAlign = 'right';
   ctx.font = '13px monospace';
   ctx.fillStyle = '#64748B';
-  ctx.fillText('1080×1350 • 4:5', 495, 615);
+  ctx.fillText('1080Ã—1350 â€¢ 4:5', 495, 615);
 
   return canvas;
 }
@@ -365,7 +365,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
       const isReel = viewModeRef.current === 'reel';
 
       if (!isReel) {
-        // ─── CAROUSEL MODE: Fan-out into 3D Perspective Cards ───
+        // â”€â”€â”€ CAROUSEL MODE: Fan-out into 3D Perspective Cards â”€â”€â”€
         const gap = splitFactor * 0.75; // separation distance
         const tiltAngle = splitFactor * 0.22; // subtle angled perspective
         const floatY = Math.sin(time * 1.5) * 0.12;
@@ -387,7 +387,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
         seam2.position.set(cardWidth / 2 + gap * 0.5, floatY, 0.06);
         seamMaterial.opacity = (1 - splitFactor) * 0.85 + Math.sin(time * 8) * 0.15;
       } else {
-        // ─── REEL MODE: Vertical Phone Stacking with Ken Burns Pan ───
+        // â”€â”€â”€ REEL MODE: Vertical Phone Stacking with Ken Burns Pan â”€â”€â”€
         const reelPan = Math.sin(time * 1.2) * 0.8;
         panelMeshes[0].position.set(0, 1.8 + reelPan, -0.4);
         panelMeshes[0].rotation.set(0.08, 0, 0);
@@ -444,7 +444,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
 
   return (
     <div className="w-full rounded-3xl border border-slate-200/90 dark:border-slate-800/90 bg-gradient-to-b from-white to-[#F7F6F2] dark:from-[#0E131E] dark:to-[#080B10] p-4 sm:p-7 shadow-xl overflow-hidden relative transition-colors">
-      {/* ─── Top Header Bar: ChatGPT Prompt Simulation Pill ─── */}
+      {/* â”€â”€â”€ Top Header Bar: ChatGPT Prompt Simulation Pill â”€â”€â”€ */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-2 border-b border-slate-200/80 dark:border-slate-800/80 text-xs">
         <div className="flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-[11px] shrink-0 shadow-2xs">
@@ -452,8 +452,8 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
           </div>
           <div className="text-left">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] text-[#E05D26] uppercase font-bold tracking-wider">
-                INPUT PROMPT • CHATGPT / DALL-E / MIDJOURNEY
+              <span className="font-mono text-[10px] text-[#10B981] uppercase font-bold tracking-wider">
+                INPUT PROMPT â€¢ CHATGPT / DALL-E / MIDJOURNEY
               </span>
               <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">
                 <Check className="w-2.5 h-2.5" />
@@ -466,14 +466,14 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
           </div>
         </div>
 
-        {/* ─── View Mode Switcher (Carousel vs. Reel) ─── */}
+        {/* â”€â”€â”€ View Mode Switcher (Carousel vs. Reel) â”€â”€â”€ */}
         <div className="flex items-center gap-1 self-start md:self-auto p-0.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <button
             type="button"
             onClick={() => setViewMode('carousel')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
               viewMode === 'carousel'
-                ? 'bg-[#E05D26] text-white shadow-2xs'
+                ? 'bg-[#10B981] text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
@@ -485,7 +485,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
             onClick={() => setViewMode('reel')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
               viewMode === 'reel'
-                ? 'bg-[#E05D26] text-white shadow-2xs'
+                ? 'bg-[#10B981] text-white shadow-2xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-white'
             }`}
           >
@@ -495,7 +495,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
         </div>
       </div>
 
-      {/* ─── WebGL 3D Canvas Container ─── */}
+      {/* â”€â”€â”€ WebGL 3D Canvas Container â”€â”€â”€ */}
       <div className="relative w-full h-[460px] flex items-center justify-center overflow-hidden rounded-2xl bg-slate-950/5 dark:bg-black/30">
         {hasWebGl ? (
           <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
@@ -516,7 +516,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
         {/* Floating 3D State Pill Overlay */}
         <div className="absolute bottom-4 left-4 flex items-center gap-2 pointer-events-none">
           <div className="px-3 py-1.5 rounded-xl bg-[#0B0E14]/85 backdrop-blur-md border border-white/10 text-white text-[11px] font-mono flex items-center gap-2 shadow-lg">
-            <span className="w-2 h-2 rounded-full bg-[#E05D26] animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
             <span>
               {activeStep === 'storyboard'
                 ? 'Step 1: Single AI Storyboard Ingested'
@@ -540,10 +540,10 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
         </div>
       </div>
 
-      {/* ─── Bottom Action Strip: Direct Studio Launch ─── */}
+      {/* â”€â”€â”€ Bottom Action Strip: Direct Studio Launch â”€â”€â”€ */}
       <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-          <Sparkles className="w-4 h-4 text-[#E05D26]" />
+          <Sparkles className="w-4 h-4 text-[#10B981]" />
           <span>
             Generate a wide storyboard in ChatGPT or Midjourney, then paste or drop it directly into Vistaro.
           </span>
@@ -553,7 +553,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
           <button
             type="button"
             onClick={handleTrySampleInStudio}
-            className="px-4 py-2 rounded-xl bg-[#E05D26] hover:bg-[#C94E1B] text-white font-semibold flex items-center gap-2 cursor-pointer shadow-md transition-all"
+            className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white font-semibold flex items-center gap-2 cursor-pointer shadow-md transition-all"
           >
             <span>Slice This AI Storyboard in Studio</span>
             <ArrowRight className="w-3.5 h-3.5" />

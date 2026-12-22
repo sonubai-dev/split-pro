@@ -1,4 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
+import {
+  syncExportToCloud,
+  fetchCloudExports,
+  clearCloudExports,
+} from '../lib/firestoreService';
 
 export interface SliceSummary {
   index: number;
@@ -133,7 +138,7 @@ const DEFAULT_SAMPLE_PROJECTS: RecentExport[] = [
   },
 ];
 
-export function useRecentExports() {
+export function useRecentExports(uid?: string | null) {
   const [recentExports, setRecentExports] = useState<RecentExport[]>(() => {
     try {
       const saved =
@@ -151,6 +156,30 @@ export function useRecentExports() {
     }
   });
 
+  // Sync exports from Firestore when user signs in (merging safely with local history)
+  useEffect(() => {
+    if (!uid) return;
+    let cancelled = false;
+    fetchCloudExports(uid, 15).then((cloudItems) => {
+      if (cancelled || cloudItems.length === 0) return;
+      setRecentExports((prev) => {
+        const mergedMap = new Map<string, RecentExport>();
+        cloudItems.forEach((item) => mergedMap.set(item.id, item));
+        prev.forEach((item) => {
+          if (!mergedMap.has(item.id)) {
+            mergedMap.set(item.id, item);
+          }
+        });
+        return Array.from(mergedMap.values())
+          .sort((a, b) => b.timestamp - a.timestamp)
+          .slice(0, 15);
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
   useEffect(() => {
     try {
       localStorage.setItem('vistaroai_recent_exports', JSON.stringify(recentExports));
@@ -159,21 +188,27 @@ export function useRecentExports() {
     }
   }, [recentExports]);
 
-  const addRecentExport = useCallback((entry: Omit<RecentExport, 'id' | 'timestamp'>) => {
-    setRecentExports((prev) => {
+  const addRecentExport = useCallback(
+    (entry: Omit<RecentExport, 'id' | 'timestamp'>) => {
       const newEntry: RecentExport = {
         ...entry,
-        id: Math.random().toString(36).substr(2, 9),
+        id: Math.random().toString(36).slice(2, 11),
         timestamp: Date.now(),
       };
-      // Keep last 15 exports
-      return [newEntry, ...prev].slice(0, 15);
-    });
-  }, []);
+      setRecentExports((prev) => [newEntry, ...prev].slice(0, 15));
+      if (uid) {
+        void syncExportToCloud(uid, newEntry);
+      }
+    },
+    [uid]
+  );
 
   const clearRecentExports = useCallback(() => {
     setRecentExports([]);
-  }, []);
+    if (uid) {
+      void clearCloudExports(uid);
+    }
+  }, [uid]);
 
   return { recentExports, addRecentExport, clearRecentExports };
 }

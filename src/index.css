@@ -2,10 +2,26 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Studio Craft Typography & Design System */
+/* VistaroAI Global Design System — Modern AI Growth Green */
+:root {
+  --vistaro-paper: #F4F9F6;
+  --vistaro-card: #FFFFFF;
+  --vistaro-border: #D9EAE2;
+  --vistaro-forest: #062C22;
+  --vistaro-muted: #4A6B5E;
+  --vistaro-emerald: #10B981;
+  --vistaro-mint: #00E676;
+  --vistaro-gold: #FFD400;
+  --vistaro-canvas-dark: #041812;
+  --vistaro-panel-dark: #07221B;
+  --vistaro-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 body {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   letter-spacing: -0.011em;
+  background-color: var(--vistaro-paper);
+  color: var(--vistaro-forest);
 }
 
 code, kbd, samp, pre, .font-mono {
@@ -24,28 +40,42 @@ html:not(.dark) {
   color-scheme: light;
 }
 
-/* Darkroom light table grid & cutting mat textures */
-.bg-light-table-grid {
-  background-size: 20px 20px;
-  background-image: 
-    linear-gradient(to right, rgba(226, 232, 240, 0.6) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(226, 232, 240, 0.6) 1px, transparent 1px);
+/* Editorial Paper Dotted Architectural Grid (pure crisp white + subtle dots) */
+.bg-editorial-grid {
+  background-color: #FFFFFF;
+  background-image: radial-gradient(#DCEAE3 1.25px, transparent 1.25px);
+  background-size: 40px 40px;
 }
 
-.dark .bg-light-table-grid {
-  background-size: 20px 20px;
-  background-image: 
-    linear-gradient(to right, rgba(31, 41, 55, 0.45) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 41, 55, 0.45) 1px, transparent 1px);
+/* Slicer Studio Dark Pro Canvas (#041812 + emerald dot grid) */
+.bg-studio-canvas-dark {
+  background-color: #041812;
+  background-image: radial-gradient(rgba(16, 185, 129, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-/* Subtle dot matrix texture */
-.bg-dot-matrix-light {
-  background-image: radial-gradient(rgba(100, 116, 139, 0.18) 1px, transparent 1px);
-  background-size: 20px 20px;
+/* Slicer Studio Light Canvas (for dark-bordered AI artwork) */
+.bg-studio-canvas-light {
+  background-color: #F4F9F6;
+  background-image: radial-gradient(rgba(6, 44, 34, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-.bg-dot-matrix-dark {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
-  background-size: 20px 20px;
+/* Subtle Ambient Card Shadow */
+.shadow-editorial {
+  box-shadow: 0 20px 50px -12px rgba(6, 44, 34, 0.10);
+}
+
+/* Hide scrollbars cleanly where horizontal scrolling is intentional */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth Linear/Apple spring curve */
+.ease-vistaro {
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+﻿import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Sliders,
   Maximize,
@@ -16,7 +16,12 @@ import {
   RefreshCw,
   Check,
   Film,
-  Smartphone,
+  ArrowLeft,
+  Sun,
+  Moon,
+  ChevronDown,
+  FileText,
+  Upload,
 } from 'lucide-react';
 import {
   EditorSettings,
@@ -68,31 +73,8 @@ interface EditorWorkspaceProps {
   progress: ProcessingProgress;
   setProgress: React.Dispatch<React.SetStateAction<ProcessingProgress>>;
   onBatchExportZip?: () => Promise<void>;
-  agentHighlight?: string | null;
-  onRegisterWorkspaceBridge?: (methods: {
-    getSlices: () => PanelSlice[];
-    getPanels: () => PanelSlice[];
-    reorderPanels: (newOrder: number[]) => void;
-    renamePanel: (index: number, newName: string) => void;
-    downloadZip: () => Promise<void>;
-    openVideoDrawer?: () => void;
-    closeVideoDrawer?: () => void;
-    getVideoSettings?: () => any;
-    updateVideoSettings?: (updates: any) => void;
-    applyVideoPreset?: (presetName: string) => void;
-    setSlideMotion?: (args: { slideIndex?: number; motion: string; applyToAll?: boolean }) => void;
-    setSlideCaption?: (args: {
-      slideIndex: number;
-      text: string;
-      position?: 'top' | 'bottom';
-      size?: 'small' | 'medium' | 'large';
-      color?: string;
-    }) => void;
-    previewVideo?: (args: { action: 'play' | 'pause' | 'seek'; time?: number }) => void;
-    triggerRenderVideo?: () => Promise<void>;
-    cancelRenderVideo?: () => void;
-    isRenderingVideo?: () => boolean;
-  }) => void;
+  onOpenMotionStudio?: (panels: PanelSlice[]) => void;
+  onGoHome?: () => void;
 }
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
@@ -116,15 +98,17 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   progress,
   setProgress,
   onBatchExportZip,
-  agentHighlight,
-  onRegisterWorkspaceBridge,
+  onOpenMotionStudio,
+  onGoHome,
 }) => {
-  // Mobile active tab: 'controls' | 'canvas' | 'results'
-  const [mobileTab, setMobileTab] = useState<'controls' | 'canvas' | 'results'>('canvas');
+  // Mobile active bottom sheet tab: 'none' | 'presets' | 'trim' | 'results'
+  const [mobileSheet, setMobileSheet] = useState<'none' | 'presets' | 'trim' | 'results'>('none');
+  const [canvasTheme, setCanvasTheme] = useState<'dark' | 'light'>('dark');
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [excludedPanelIds, setExcludedPanelIds] = useState<Set<string>>(new Set());
   const [isLeftSidebarOpen, setIsLeftSidebarOpen] = useState(true);
   const [isRightSidebarOpen, setIsRightSidebarOpen] = useState(true);
   const [isSwipePreviewOpen, setIsSwipePreviewOpen] = useState(false);
-  const [isProToolsOpen, setIsProToolsOpen] = useState(false);
 
   // Selected panel ID
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
@@ -207,9 +191,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         'success'
       );
 
-      // On mobile switch to results tab to view outputs
+      // On mobile switch to results sheet to view outputs
       if (window.innerWidth < 1024) {
-        setMobileTab('results');
+        setMobileSheet('results');
       }
     } catch (err: any) {
       setIsGenerating(false);
@@ -254,7 +238,82 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     };
   }, []);
 
+  const activePanels = useMemo(
+    () => generatedPanels.filter((p) => !excludedPanelIds.has(p.id)),
+    [generatedPanels, excludedPanelIds]
+  );
+
+  const toggleExcludePanel = useCallback((id: string) => {
+    setExcludedPanelIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // Auto-generate live slice previews whenever image or slice geometry changes (eliminates empty drawer state)
+  useEffect(() => {
+    if (!image || currentSlices.length === 0) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const previewSettings: EditorSettings = {
+          ...settings,
+          enhanceTo8K: false,
+          enhanceTo4K: false,
+          resolutionMode: 'original',
+          sharpnessBoost: false,
+          clarityBoost: false,
+          storyboardEnhance: false,
+          progressiveUpscale: false,
+        };
+        const slices = await generatePanelOutputs(image, currentSlices, previewSettings);
+        if (!cancelled) {
+          setGeneratedPanels(slices);
+        }
+      } catch {
+        // Ignore transient cancellation/error during rapid slider drag
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    image,
+    currentSlices,
+    settings.outputFormat,
+    settings.quality,
+    settings.contrast,
+    settings.namingPrefix,
+    settings.namingPattern,
+    settings.includeGridCoordsInName,
+  ]);
+
   // Single panel download
+  const handleSendToMotionStudio = useCallback(async () => {
+    if (!onOpenMotionStudio) {
+      setIsVideoDrawerOpen(true);
+      return;
+    }
+    let panelsToSend = activePanels;
+    if (panelsToSend.length === 0) {
+      try {
+        setIsGenerating(true);
+        panelsToSend = await generatePanelOutputs(image, currentSlices, settings);
+        setGeneratedPanels(panelsToSend);
+      } catch {
+        onToast('Motion Handoff Failed', 'Could not slice panels for Motion Studio.', 'error');
+        return;
+      } finally {
+        setIsGenerating(false);
+      }
+    }
+    onOpenMotionStudio(panelsToSend);
+  }, [onOpenMotionStudio, activePanels, image, currentSlices, settings, setIsGenerating, onToast]);
+
   const handleDownloadSingle = useCallback(
     async (panel: PanelSlice) => {
       if (panel.blob) {
@@ -282,7 +341,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   // Download all panels
   const handleDownloadAll = useCallback(async () => {
-    let panelsToDownload = generatedPanels;
+    let panelsToDownload = activePanels;
     if (panelsToDownload.length === 0) {
       try {
         panelsToDownload = await generatePanelOutputs(image, currentSlices, settings);
@@ -293,14 +352,14 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       }
     }
 
-    onToast('Downloading Files', `Starting downloads for ${panelsToDownload.length} panels...`, 'info');
+    onToast('Downloading Files', `Saving ${panelsToDownload.length} panels...`, 'info');
     await downloadAllPanels(panelsToDownload);
     onToast('Downloads Complete', 'All files saved.', 'success');
-  }, [generatedPanels, image, currentSlices, settings, onToast]);
+  }, [activePanels, image, currentSlices, settings, onToast]);
 
   // Download ZIP
   const handleDownloadZip = useCallback(async () => {
-    let panelsToZip = generatedPanels;
+    let panelsToZip = activePanels;
     if (panelsToZip.length === 0) {
       try {
         setIsGenerating(true);
@@ -595,59 +654,6 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     onToast('Panel Renamed', newName, 'info');
   };
 
-  // Sync workspace bridge methods with parent / AI agent layer
-  useEffect(() => {
-    if (!onRegisterWorkspaceBridge) return;
-    onRegisterWorkspaceBridge({
-      getSlices: () => currentSlices,
-      getPanels: () => generatedPanels,
-      reorderPanels: (newOrder: number[]) => {
-        if (generatedPanels.length > 0) {
-          const reordered: PanelSlice[] = [];
-          newOrder.forEach((newIdx, pos) => {
-            if (generatedPanels[newIdx]) {
-              reordered.push({ ...generatedPanels[newIdx], index: pos + 1 });
-            }
-          });
-          generatedPanels.forEach((p, idx) => {
-            if (!newOrder.includes(idx)) {
-              reordered.push({ ...p, index: reordered.length + 1 });
-            }
-          });
-          setGeneratedPanels(reordered);
-        }
-      },
-      renamePanel: (index: number, newName: string) => {
-        setGeneratedPanels((prev) =>
-          prev.map((p, idx) =>
-            idx === index ? { ...p, customName: newName, filename: newName } : p
-          )
-        );
-      },
-      downloadZip: handleDownloadZip,
-      openVideoDrawer: () => setIsVideoDrawerOpen(true),
-      closeVideoDrawer: () => setIsVideoDrawerOpen(false),
-      getVideoSettings: () => videoControllerRef.current?.getSettings(),
-      updateVideoSettings: (updates: any) => videoControllerRef.current?.updateSettings(updates),
-      applyVideoPreset: (presetName: string) => videoControllerRef.current?.applyPreset(presetName as any),
-      setSlideMotion: (args: any) => videoControllerRef.current?.setSlideMotion(args),
-      setSlideCaption: (args: any) => videoControllerRef.current?.setSlideCaption(args),
-      previewVideo: (args: any) => videoControllerRef.current?.preview(args),
-      triggerRenderVideo: async () => {
-        if (videoControllerRef.current?.render) {
-          await videoControllerRef.current.render();
-        }
-      },
-      cancelRenderVideo: () => videoControllerRef.current?.cancelRender(),
-      isRenderingVideo: () => Boolean(videoControllerRef.current?.isRendering()),
-    });
-  }, [
-    onRegisterWorkspaceBridge,
-    currentSlices,
-    generatedPanels,
-    handleDownloadZip,
-  ]);
-
   // Keyboard Shortcuts Listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -670,8 +676,8 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           onToast('Redo', 'Restored split settings.', 'info');
         }
       }
-      // Ctrl+S or Cmd+S
-      else if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      // Ctrl+S / Cmd+S or Ctrl+E / Cmd+E -> Export ZIP
+      else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key.toLowerCase() === 'e')) {
         e.preventDefault();
         handleDownloadZip();
       }
@@ -681,113 +687,213 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [canUndo, canRedo, onUndo, onRedo, handleDownloadZip, onToast]);
 
+  const isDarkCanvas = canvasTheme === 'dark';
+
   return (
-    <div className="h-[calc(100vh-56px)] w-full flex flex-col overflow-hidden bg-gray-100 dark:bg-[#0A0A0B] text-gray-800 dark:text-[#E5E7EB] transition-colors">
-      {/* Sub-Header Toolbar: Undo/Redo & Quick Actions */}
-      <div className="h-10 px-3 sm:px-6 border-b border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#111827] flex items-center justify-between gap-2 sm:gap-4 select-none shrink-0 text-xs transition-colors">
-        <div className="flex items-center gap-1.5 sm:gap-3">
+    <div
+      className={`h-[calc(100vh-52px)] w-full flex flex-col overflow-hidden transition-colors ${
+        isDarkCanvas ? 'bg-[#041812] text-[#F4F9F6]' : 'bg-[#F4F9F6] text-[#062C22]'
+      }`}
+    >
+      {/* Clean 52px Top Studio Bar */}
+      <div
+        className={`h-[52px] px-3 sm:px-5 border-b flex items-center justify-between gap-2 sm:gap-4 select-none shrink-0 text-xs transition-colors ${
+          isDarkCanvas
+            ? 'bg-[#07221B] border-[#10B981]/20 text-[#F4F9F6]'
+            : 'bg-white border-[#D9EAE2] text-[#062C22]'
+        }`}
+      >
+        {/* Left: Home + Editable Filename + Source Resolution Pill */}
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={onUndo}
-            disabled={!canUndo}
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] border border-gray-300 dark:border-[#374151] disabled:opacity-30 disabled:pointer-events-none transition-colors"
-            title="Undo (Ctrl+Z)"
-          >
-            <Undo className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Undo</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onRedo}
-            disabled={!canRedo}
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] border border-gray-300 dark:border-[#374151] disabled:opacity-30 disabled:pointer-events-none transition-colors"
-            title="Redo (Ctrl+Shift+Z)"
-          >
-            <Redo className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Redo</span>
-          </button>
-
-          <div className="w-[1px] h-4 bg-gray-300 dark:bg-[#374151]" />
-
-          <button
-            type="button"
-            onClick={onReset}
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-50 dark:bg-[#1F2937]/60 hover:bg-gray-200 dark:hover:bg-[#1F2937] border border-gray-300 dark:border-[#374151] transition-colors"
-            title="Reset Settings"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reset</span>
-          </button>
-
-          {/* Quick mobile sidebar toggle button in sub-header */}
-          <button
-            type="button"
-            onClick={() => setMobileTab(mobileTab === 'controls' ? 'canvas' : 'controls')}
-            className={`lg:hidden flex items-center gap-1 px-2.5 py-1 rounded font-medium border transition-colors ${
-              mobileTab === 'controls'
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/60'
+            onClick={() => (onGoHome ? onGoHome() : window.history.back())}
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
+              isDarkCanvas ? 'hover:bg-white/10 text-[#8FB0A3] hover:text-white' : 'hover:bg-[#F4F9F6] text-[#4A6B5E] hover:text-[#062C22]'
             }`}
-            title="Toggle Settings & Split Options"
+            title="Back to Home"
+            aria-label="Back to Home"
           >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>{mobileTab === 'controls' ? 'Canvas' : 'Settings'}</span>
+            <ArrowLeft className="w-4 h-4" />
           </button>
-        </div>
 
-        {/* Center Mode indicator */}
-        <div className="text-[11px] font-mono text-gray-500 dark:text-gray-400 flex items-center gap-1.5 sm:gap-2">
-          <span className="hidden md:inline">MODE:</span>
-          <span className="uppercase text-blue-600 dark:text-blue-400 font-bold bg-blue-50 dark:bg-[#1F2937] px-1.5 sm:px-2 py-0.5 rounded border border-blue-200 dark:border-[#374151]">
-            {settings.splitMode}
+          <input
+            type="text"
+            value={settings.namingPrefix}
+            onChange={(e) => onUpdateSettings({ namingPrefix: e.target.value })}
+            aria-label="Project filename prefix"
+            className={`w-24 sm:w-36 px-2 py-1 rounded-lg text-xs font-semibold border outline-none transition-colors ${
+              isDarkCanvas
+                ? 'bg-[#041812] border-[#10B981]/25 text-[#F4F9F6] focus:border-[#00E676]'
+                : 'bg-[#F4F9F6] border-[#D9EAE2] text-[#062C22] focus:border-[#10B981]'
+            }`}
+          />
+
+          <span
+            className={`hidden md:inline-flex px-2 py-1 rounded-md font-mono text-[11px] border shrink-0 ${
+              isDarkCanvas
+                ? 'bg-[#041812] border-[#10B981]/20 text-[#8FB0A3]'
+                : 'bg-[#F4F9F6] border-[#D9EAE2] text-[#4A6B5E]'
+            }`}
+          >
+            {image.width} Ã— {image.height} px
           </span>
-          <span className="text-gray-400 dark:text-gray-500">•</span>
-          <span className="font-semibold">{currentSlices.length}P</span>
-          {(settings.enhanceTo8K || settings.resolutionMode === '8k') && (
-            <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-[#E05D26] font-bold text-[10px] hidden xs:inline border border-amber-300 dark:border-amber-800">
-              8K
-            </span>
-          )}
+
+          <div className="hidden xl:flex items-center gap-1 ml-1">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              className="p-1.5 rounded-lg hover:bg-[#10B981]/15 disabled:opacity-30 cursor-pointer"
+              title="Undo (Ctrl+Z)"
+              aria-label="Undo"
+            >
+              <Undo className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              className="p-1.5 rounded-lg hover:bg-[#10B981]/15 disabled:opacity-30 cursor-pointer"
+              title="Redo (Ctrl+Shift+Z)"
+              aria-label="Redo"
+            >
+              <Redo className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Right Action */}
-        <div className="flex items-center gap-2">
-          {images.length > 1 ? (
-            <button
-              type="button"
-              onClick={handleBatchExportZip}
-              disabled={isGenerating}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-900/20 transition-all active:scale-95 disabled:opacity-50"
-              title={`Slice and export all ${images.length} images into a single ZIP`}
-            >
-              <FileArchive className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Export All {images.length} (ZIP)</span>
-              <span className="sm:hidden">All ({images.length})</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleDownloadZip}
-              disabled={isGenerating}
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-900/20 transition-all active:scale-95 disabled:opacity-50"
-            >
-              <FileArchive className="w-3.5 h-3.5" />
-              <span>Export ZIP</span>
-            </button>
-          )}
-
-          {/* Make Video Button next to Export ZIP */}
+        {/* Center: Mode Switcher Pill */}
+        <div
+          className={`hidden md:flex items-center gap-0.5 p-1 rounded-full border text-[11px] font-semibold ${
+            isDarkCanvas
+              ? 'bg-[#041812] border-[#10B981]/25'
+              : 'bg-[#F4F9F6] border-[#D9EAE2]'
+          }`}
+        >
           <button
             type="button"
-            onClick={() => setIsVideoDrawerOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white shadow-sm shadow-blue-900/20 transition-all active:scale-95"
-            title="Convert storyboard panels into an animated video"
+            onClick={() => onUpdateSettings({ splitMode: 'grid' })}
+            className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+              settings.splitMode !== 'vertical'
+                ? 'bg-[#00E676] text-[#041812] font-bold'
+                : isDarkCanvas
+                ? 'text-[#8FB0A3] hover:text-white'
+                : 'text-[#4A6B5E] hover:text-[#062C22]'
+            }`}
           >
-            <Film className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Make Video</span>
-            <span className="sm:hidden">Video</span>
+            Grid Slicer
           </button>
+          <button
+            type="button"
+            onClick={() => onUpdateSettings({ splitMode: 'vertical', verticalCount: 3 })}
+            className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+              settings.splitMode === 'vertical'
+                ? 'bg-[#00E676] text-[#041812] font-bold'
+                : isDarkCanvas
+                ? 'text-[#8FB0A3] hover:text-white'
+                : 'text-[#4A6B5E] hover:text-[#062C22]'
+            }`}
+          >
+            Seamless Panorama
+          </button>
+          <button
+            type="button"
+            onClick={handleSendToMotionStudio}
+            className={`px-3 py-1 rounded-full transition-colors cursor-pointer flex items-center gap-1 ${
+              isDarkCanvas
+                ? 'text-[#8FB0A3] hover:text-[#00E676]'
+                : 'text-[#4A6B5E] hover:text-[#062C22]'
+            }`}
+          >
+            <Film className="w-3 h-3" />
+            <span>Motion Studio</span>
+          </button>
+        </div>
+
+        {/* Right: Canvas Light/Dark Toggle, Replace Image, Split Primary Export CTA */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCanvasTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+              isDarkCanvas
+                ? 'bg-[#041812] border-[#10B981]/25 text-[#FFD400] hover:border-[#00E676]'
+                : 'bg-[#F4F9F6] border-[#D9EAE2] text-[#062C22] hover:border-[#10B981]'
+            }`}
+            title={`Switch canvas to ${isDarkCanvas ? 'Light' : 'Dark'} backdrop`}
+            aria-label="Toggle Canvas Light or Dark Backdrop"
+          >
+            {isDarkCanvas ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onReplaceImage}
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              isDarkCanvas
+                ? 'bg-[#041812] border-[#10B981]/25 text-[#F4F9F6] hover:border-[#00E676]'
+                : 'bg-[#F4F9F6] border-[#D9EAE2] text-[#062C22] hover:border-[#10B981]'
+            }`}
+            title="Replace source image"
+          >
+            <Upload className="w-3.5 h-3.5 text-[#10B981]" />
+            <span className="hidden lg:inline">Replace Image</span>
+          </button>
+
+          {/* Split Primary Export Button (.ZIP + Dropdown for LinkedIn PDF & All PNGs) */}
+          <div className="relative flex items-center">
+            <button
+              type="button"
+              onClick={images.length > 1 ? handleBatchExportZip : handleDownloadZip}
+              disabled={isGenerating}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-l-lg text-xs font-bold bg-[#00E676] hover:bg-[#10B981] text-[#041812] transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+              title="Export .ZIP (Ctrl/Cmd + E)"
+            >
+              <FileArchive className="w-3.5 h-3.5" />
+              <span>{images.length > 1 ? `ZIP (${images.length})` : 'Export .ZIP'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsExportMenuOpen((v) => !v)}
+              aria-label="More export options"
+              className="px-1.5 py-1.5 rounded-r-lg border-l border-[#041812]/20 bg-[#00E676] hover:bg-[#10B981] text-[#041812] transition-colors cursor-pointer"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
+
+            {isExportMenuOpen && (
+              <div
+                onClick={() => setIsExportMenuOpen(false)}
+                className="absolute right-0 top-full mt-1.5 w-48 rounded-xl bg-[#07221B] border border-[#10B981]/30 shadow-2xl p-1.5 z-50 text-xs text-[#F4F9F6]"
+              >
+                <button
+                  type="button"
+                  onClick={handleOpenPdfModal}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[#041812] transition-colors cursor-pointer font-medium"
+                >
+                  <FileText className="w-3.5 h-3.5 text-[#00E676]" />
+                  <span>Export LinkedIn PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadAll}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[#041812] transition-colors cursor-pointer font-medium"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#10B981]" />
+                  <span>Download All PNGs</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onReset}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-[#041812] text-[#8FB0A3] transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Grid</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -795,7 +901,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       {images.length > 1 && (
         <div className="h-10 px-3 sm:px-6 bg-gray-50/90 dark:bg-[#0E131F] border-b border-gray-200 dark:border-[#1F2937] flex items-center justify-between gap-3 overflow-x-auto select-none shrink-0 transition-colors">
           <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold font-mono bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold font-mono bg-[#10B981]/15 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-[#10B981]/25 dark:border-blue-800">
               <Images className="w-3.5 h-3.5" />
               BATCH ({images.length})
             </span>
@@ -811,10 +917,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   onClick={() => onSelectImageIndex && onSelectImageIndex(idx)}
                   className={`group flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium cursor-pointer transition-all shrink-0 border ${
                     isActive
-                      ? 'bg-white dark:bg-[#1F2937] text-blue-600 dark:text-blue-400 border-blue-500 shadow-xs font-semibold'
+                      ? 'bg-white dark:bg-[#1F2937] text-[#10B981] dark:text-[#00E676] border-[#00E676] shadow-xs font-semibold'
                       : 'bg-white/60 dark:bg-[#161B22] text-gray-600 dark:text-gray-400 border-gray-200 dark:border-[#30363D] hover:border-gray-300 dark:hover:border-gray-600'
                   }`}
-                  title={`Switch active preview to ${img.name} (${img.width}×${img.height}px)`}
+                  title={`Switch active preview to ${img.name} (${img.width}Ã—${img.height}px)`}
                 >
                   {img.url ? (
                     <img src={img.url} alt="" className="w-4 h-4 object-cover rounded shrink-0" />
@@ -825,7 +931,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   )}
                   <span className="truncate max-w-[100px] sm:max-w-[130px]">{img.name}</span>
                   <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">
-                    {img.width}×{img.height}
+                    {img.width}Ã—{img.height}
                   </span>
                   {images.length > 1 && onRemoveImageIndex && (
                     <button
@@ -866,7 +972,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-[#1F2937] hover:bg-gray-100 dark:hover:bg-[#2D3748] border border-dashed border-gray-300 dark:border-gray-600 transition-colors shrink-0"
                   title="Add more images to this batch"
                 >
-                  <Plus className="w-3 h-3 text-blue-500" />
+                  <Plus className="w-3 h-3 text-[#10B981]" />
                   <span>Add Images</span>
                 </button>
               </>
@@ -882,7 +988,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               type="button"
               disabled={isGenerating}
               onClick={handleBatchExportZip}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#E05D26] hover:bg-[#C94E1B] text-white font-semibold text-xs shadow-xs transition-all active:scale-95 disabled:opacity-50"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#10B981] hover:bg-[#059669] text-white font-semibold text-xs shadow-xs transition-all active:scale-95 disabled:opacity-50"
               title="Download all slices from all images in this batch as a single ZIP archive"
             >
               <FileArchive className="w-3.5 h-3.5 text-amber-200" />
@@ -896,12 +1002,12 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       )}
 
       {/* Main 3-Column Workspace Area */}
-      <div className="flex-1 flex overflow-hidden relative">
-        {/* Left Column: Controls (Sidebar) */}
+      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+        {/* Left Column: 280px Inspector Rail (Desktop) */}
         {isLeftSidebarOpen && (
           <div
-            className={`w-full lg:w-80 xl:w-96 shrink-0 h-full border-r border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#0D1117] transition-all ${
-              mobileTab === 'controls' ? 'block absolute inset-0 z-30 bg-white dark:bg-[#0D1117]' : 'hidden lg:block'
+            className={`hidden lg:block w-[280px] shrink-0 h-full border-r transition-all ${
+              isDarkCanvas ? 'border-[#10B981]/20 bg-[#07221B]' : 'border-[#D9EAE2] bg-white'
             }`}
           >
             <ControlPanel
@@ -916,242 +1022,17 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               onReplaceImage={onReplaceImage}
               onRemoveImage={onRemoveImage}
               onToast={onToast}
-              onCloseMobile={() => setMobileTab('canvas')}
-              agentHighlight={agentHighlight}
+              canvasTheme={canvasTheme}
             />
           </div>
         )}
 
-        {/* Center Column: Live Interactive Canvas */}
+        {/* Center Column: Live Interactive Canvas (always >=55% viewport height on mobile) */}
         <div
-          className={`flex-1 h-full relative bg-gray-100 dark:bg-[#050505] transition-colors ${
-            mobileTab === 'canvas' ? 'block' : 'hidden lg:block'
-          } ${agentHighlight === 'canvas' ? 'ring-2 ring-blue-500 shadow-lg' : ''}`}
+          className={`flex-1 min-h-[55%] h-full relative transition-colors ${
+            isDarkCanvas ? 'bg-[#041812]' : 'bg-[#F4F9F6]'
+          }`}
         >
-          {/* Floating Contextual Quick-Action Bar */}
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 hidden sm:flex items-center gap-1.5 p-1 rounded-2xl bg-white/95 dark:bg-[#0B0E14]/95 border border-slate-200/90 dark:border-slate-800/90 shadow-lg backdrop-blur-md text-xs select-none">
-            {/* Toggle Left Settings Sidebar */}
-            <button
-              type="button"
-              onClick={() => setIsLeftSidebarOpen(!isLeftSidebarOpen)}
-              className={`p-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
-                isLeftSidebarOpen
-                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title={isLeftSidebarOpen ? 'Collapse Settings' : 'Expand Settings'}
-            >
-              <Sliders className="w-3.5 h-3.5 text-[#E05D26]" />
-              <span className="hidden md:inline">Settings</span>
-            </button>
-
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-
-            {/* Quick Ratio Presets */}
-            <div className="flex items-center gap-0.5">
-              {(['4:5', '1:1', '9:16'] as const).map((ratio) => (
-                <button
-                  key={ratio}
-                  type="button"
-                  onClick={() => {
-                    onUpdateSettings((prev) => ({
-                      ...prev,
-                      aspectRatio: ratio,
-                    }));
-                  }}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                    settings.aspectRatio === ratio
-                      ? 'bg-[#E05D26] text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {ratio === '4:5' ? '4:5 Carousel' : ratio}
-                </button>
-              ))}
-            </div>
-
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-
-            {/* Slide Count Stepper */}
-            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    customSlicesX: Math.max(1, prev.customSlicesX - 1),
-                  }));
-                }}
-                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer font-bold"
-                title="Decrease slides"
-              >
-                -
-              </button>
-              <span className="font-mono font-bold text-slate-900 dark:text-white px-1 text-[11px]">
-                {currentSlices.length}P
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateSettings((prev) => ({
-                    ...prev,
-                    customSlicesX: prev.customSlicesX + 1,
-                  }));
-                }}
-                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer font-bold"
-                title="Increase slides"
-              >
-                +
-              </button>
-            </div>
-
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-800" />
-
-            {/* Auto Detect Gutters */}
-            {smartSuggestions.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const sug = smartSuggestions[0];
-                  onUpdateSettings({
-                    splitMode: sug.mode,
-                    rows: sug.rows,
-                    columns: sug.columns,
-                    verticalCount: sug.columns,
-                    horizontalCount: sug.rows,
-                  });
-                  onToast('Auto-detected Best Layout', `${sug.title}: ${sug.columns}×${sug.rows} panels applied.`, 'success');
-                }}
-                className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
-                title="Apply AI Smart Suggested Ratio"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span className="hidden lg:inline">Auto-Detect</span>
-              </button>
-            )}
-
-            {/* Instagram Swipe Preview */}
-            <button
-              type="button"
-              onClick={() => {
-                if (generatedPanels.length === 0) {
-                  handleGeneratePanels();
-                }
-                setIsSwipePreviewOpen(true);
-              }}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
-              title="Test Instagram Carousel Swipe Simulation"
-            >
-              <Smartphone className="w-3.5 h-3.5 text-[#E05D26]" />
-              <span>Swipe Preview</span>
-            </button>
-
-            {/* Pro Tools Popover Trigger */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsProToolsOpen(!isProToolsOpen)}
-                className={`p-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
-                  isProToolsOpen
-                    ? 'bg-slate-100 dark:bg-slate-800 text-[#E05D26] font-bold'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-                title="Advanced Pro Tools"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Pro Tools</span>
-              </button>
-
-              {isProToolsOpen && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-64 bg-white dark:bg-[#111827] rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 p-3 z-30 text-xs space-y-3 animate-in fade-in slide-in-from-top-1"
-                >
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                    <span className="font-bold text-slate-900 dark:text-white">Pro Studio Settings</span>
-                    <button
-                      type="button"
-                      onClick={() => setIsProToolsOpen(false)}
-                      className="p-1 rounded text-slate-400 hover:text-white"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  {/* 8K Enhancement Toggle */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-medium text-slate-900 dark:text-white block">8K Studio Export</span>
-                      <span className="text-[10px] text-slate-500">Sharpen up to 7680px</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={settings.enhanceTo8K}
-                      onChange={(e) => onUpdateSettings({ enhanceTo8K: e.target.checked })}
-                      className="rounded accent-[#E05D26] cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Overlap Sliders */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">Seam Overlap</span>
-                      <span className="font-mono text-[10px] text-slate-500">{settings.overlapPixels || 0}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="100"
-                      value={settings.overlapPixels || 0}
-                      onChange={(e) => onUpdateSettings({ overlapPixels: Number(e.target.value) })}
-                      className="w-full accent-[#E05D26] cursor-pointer"
-                    />
-                  </div>
-
-                  {/* Motion Video Studio Shortcut */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsProToolsOpen(false);
-                      setIsVideoDrawerOpen(true);
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
-                  >
-                    <Film className="w-3.5 h-3.5 text-[#E05D26]" />
-                    <span>Open Motion Video Drawer</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Quick Export ZIP button */}
-            <button
-              type="button"
-              onClick={handleDownloadZip}
-              disabled={isGenerating}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-bold text-white bg-[#E05D26] hover:bg-[#C94E1B] transition-all cursor-pointer shadow-2xs active:scale-95 disabled:opacity-50"
-              title="Download all panels as ZIP archive"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export ZIP</span>
-            </button>
-
-            {/* Toggle Right Results Drawer */}
-            <button
-              type="button"
-              onClick={() => setIsRightSidebarOpen(!isRightSidebarOpen)}
-              className={`p-1.5 rounded-xl transition-colors cursor-pointer flex items-center gap-1 ${
-                isRightSidebarOpen
-                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title={isRightSidebarOpen ? 'Collapse Results' : 'Expand Results'}
-            >
-              <Layers className="w-3.5 h-3.5 text-[#E05D26]" />
-              <span className="hidden md:inline">Panels</span>
-            </button>
-          </div>
-
           <ImageCanvas
             image={image}
             settings={settings}
@@ -1159,16 +1040,65 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             selectedPanelId={selectedPanelId}
             onSelectPanel={(id) => setSelectedPanelId(id)}
             onUpdateSettings={onUpdateSettings}
-            onOpenSettings={() => setMobileTab('controls')}
-            onGenerate={handleGeneratePanels}
+            canvasTheme={canvasTheme}
+            onOpenSwipePreview={() => setIsSwipePreviewOpen(true)}
           />
         </div>
 
-        {/* Right Column: Generated Panels & Inspector */}
+        {/* Mobile Bottom Drawer Sheet (Presets / Trim / Preview & Export) */}
+        {mobileSheet !== 'none' && (
+          <div
+            className={`lg:hidden h-[42vh] shrink-0 border-t overflow-y-auto z-30 ${
+              isDarkCanvas ? 'bg-[#07221B] border-[#10B981]/25' : 'bg-white border-[#D9EAE2]'
+            }`}
+          >
+            {mobileSheet === 'results' ? (
+              <PanelResults
+                panels={generatedPanels}
+                sourceImage={image}
+                selectedPanelId={selectedPanelId}
+                isGenerating={isGenerating}
+                batchCount={images.length}
+                onBatchDownloadZip={handleBatchExportZip}
+                onSelectPanel={(id) => setSelectedPanelId(id)}
+                onDownloadSingle={handleDownloadSingle}
+                onDownloadAll={handleDownloadAll}
+                onDownloadZip={handleDownloadZip}
+                onDownloadPdf={handleOpenPdfModal}
+                onOpenVideo={handleSendToMotionStudio}
+                onReorderPanels={(reordered) => setGeneratedPanels(reordered)}
+                onRenamePanel={handleRenamePanel}
+                onGenerate={handleGeneratePanels}
+                onCloseMobile={() => setMobileSheet('none')}
+                excludedPanelIds={excludedPanelIds}
+                onToggleExcludePanel={toggleExcludePanel}
+                canvasTheme={canvasTheme}
+              />
+            ) : (
+              <ControlPanel
+                image={image}
+                batchCount={images.length}
+                settings={settings}
+                smartSuggestions={smartSuggestions}
+                sliceCount={currentSlices.length}
+                isGenerating={isGenerating}
+                onUpdateSettings={onUpdateSettings}
+                onGenerate={handleGeneratePanels}
+                onReplaceImage={onReplaceImage}
+                onRemoveImage={onRemoveImage}
+                onToast={onToast}
+                onCloseMobile={() => setMobileSheet('none')}
+                canvasTheme={canvasTheme}
+              />
+            )}
+          </div>
+        )}
+
+        {/* Right Column: Smart Export Drawer (Desktop) */}
         {isRightSidebarOpen && (
           <div
-            className={`w-full lg:w-80 xl:w-96 shrink-0 h-full border-l border-gray-200 dark:border-[#1F2937] bg-white dark:bg-[#0D1117] transition-all ${
-              mobileTab === 'results' ? 'block absolute inset-0 z-30 bg-white dark:bg-[#0D1117]' : 'hidden lg:block'
+            className={`hidden lg:block w-[310px] shrink-0 h-full border-l transition-all ${
+              isDarkCanvas ? 'border-[#10B981]/20 bg-[#07221B]' : 'border-[#D9EAE2] bg-white'
             }`}
           >
             <PanelResults
@@ -1183,11 +1113,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
               onDownloadAll={handleDownloadAll}
               onDownloadZip={handleDownloadZip}
               onDownloadPdf={handleOpenPdfModal}
-              onOpenVideo={() => setIsVideoDrawerOpen(true)}
+              onOpenVideo={handleSendToMotionStudio}
               onReorderPanels={(reordered) => setGeneratedPanels(reordered)}
               onRenamePanel={handleRenamePanel}
               onGenerate={handleGeneratePanels}
-              onCloseMobile={() => setMobileTab('canvas')}
+              excludedPanelIds={excludedPanelIds}
+              onToggleExcludePanel={toggleExcludePanel}
+              canvasTheme={canvasTheme}
             />
           </div>
         )}
@@ -1223,113 +1155,82 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       />
 
       {/* Bottom Minimalist Status Bar (Desktop) */}
-      <footer className="h-7 px-4 bg-white dark:bg-[#111827] border-t border-gray-200 dark:border-[#1F2937] hidden lg:flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 font-mono select-none shrink-0 transition-colors">
+      <footer
+        className={`h-7 px-4 border-t hidden lg:flex items-center justify-between text-[11px] font-mono select-none shrink-0 transition-colors ${
+          isDarkCanvas
+            ? 'bg-[#07221B] border-[#10B981]/20 text-[#8FB0A3]'
+            : 'bg-white border-[#D9EAE2] text-[#4A6B5E]'
+        }`}
+      >
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-gray-700 dark:text-gray-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="font-semibold text-emerald-600 dark:text-emerald-400">READY</span>
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#00E676] animate-pulse" />
+            <span className="font-semibold text-[#00E676]">READY</span>
           </div>
-          <span className="text-gray-300 dark:text-gray-600">|</span>
-          <span className="truncate max-w-[200px] text-gray-600 dark:text-gray-400">{image.name}</span>
-          <span className="text-gray-400 dark:text-gray-500 font-normal">({image.width} × {image.height}px)</span>
+          <span className="opacity-30">|</span>
+          <span className="truncate max-w-[200px]">{image.name}</span>
+          <span>({image.width} Ã— {image.height}px)</span>
         </div>
 
-        <div className="flex items-center gap-4 text-gray-600 dark:text-gray-400">
+        <div className="flex items-center gap-4">
           <span>{settings.outputFormat.toUpperCase()} ({settings.quality}%)</span>
-          <span className="text-gray-300 dark:text-gray-600">|</span>
+          <span className="opacity-30">|</span>
           <span>{currentSlices.length} SLICES</span>
-          <span className="text-gray-300 dark:text-gray-600">|</span>
-          <span className="text-blue-600 dark:text-blue-400 font-semibold">100% LOCAL RAM</span>
+          <span className="opacity-30">|</span>
+          <span className="text-[#10B981] font-semibold">100% CLIENT-SIDE</span>
         </div>
       </footer>
 
-      {/* Unified Mobile Bottom Command Bar (Always visible on mobile & tablet) */}
-      <div className="lg:hidden bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border-t border-gray-200 dark:border-[#1F2937] px-3 py-2 flex items-center justify-between gap-2 z-40 shrink-0 shadow-lg">
-        {/* Left: Sidebar / Settings Toggle */}
+      {/* Mobile 3-Tab Bottom Bar (< 768px / < lg) â€” Canvas always >=55% viewport */}
+      <div
+        className={`lg:hidden border-t px-2 py-1.5 grid grid-cols-3 gap-1.5 z-40 shrink-0 ${
+          isDarkCanvas ? 'bg-[#07221B] border-[#10B981]/25' : 'bg-white border-[#D9EAE2]'
+        }`}
+      >
         <button
           type="button"
-          onClick={() => setMobileTab(mobileTab === 'controls' ? 'canvas' : 'controls')}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95 min-h-[44px] shrink-0 border ${
-            mobileTab === 'controls'
-              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-              : 'bg-gray-100 dark:bg-[#1F2937] text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-[#374151] border-gray-200 dark:border-[#374151]'
+          onClick={() => setMobileSheet((s) => (s === 'presets' ? 'none' : 'presets'))}
+          className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            mobileSheet === 'presets'
+              ? 'bg-[#00E676] text-[#041812]'
+              : isDarkCanvas
+              ? 'bg-[#041812] text-[#F4F9F6]'
+              : 'bg-[#F4F9F6] text-[#062C22]'
           }`}
-          title="Toggle Split & Quality Settings Sidebar"
         >
-          <Sliders className="w-4 h-4" />
-          <span className="hidden xs:inline">{mobileTab === 'controls' ? 'Canvas' : 'Sidebar'}</span>
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>Presets</span>
         </button>
 
-        {/* Center: Primary Big Action Button - ALWAYS VISIBLE ON MOBILE */}
         <button
           type="button"
-          onClick={handleGeneratePanels}
-          disabled={isGenerating}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg font-bold text-xs uppercase tracking-wider bg-blue-600 hover:bg-blue-500 active:scale-[0.98] text-white shadow-md shadow-blue-900/25 transition-all disabled:opacity-50 min-h-[44px]"
+          onClick={() => setMobileSheet((s) => (s === 'trim' ? 'none' : 'trim'))}
+          className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            mobileSheet === 'trim'
+              ? 'bg-[#00E676] text-[#041812]'
+              : isDarkCanvas
+              ? 'bg-[#041812] text-[#F4F9F6]'
+              : 'bg-[#F4F9F6] text-[#062C22]'
+          }`}
         >
-          {isGenerating ? (
-            <>
-              <RefreshCw className="w-4 h-4 animate-spin text-white shrink-0" />
-              <span className="truncate">
-                {progress.percentage > 0 ? `${progress.percentage}%` : 'Splitting...'}
-              </span>
-            </>
-          ) : (
-            <>
-              <Zap className="w-4 h-4 text-amber-300 shrink-0" />
-              <span className="truncate">
-                Split {currentSlices.length} Panels
-              </span>
-              <span className="px-1.5 py-0.5 rounded bg-blue-800 text-[10px] font-mono font-bold text-white shrink-0 hidden sm:inline">
-                {settings.enhanceTo8K || settings.resolutionMode === '8k' ? '8K' : settings.enhanceTo4K || settings.resolutionMode === '4k' ? '4K' : 'HD'}
-              </span>
-            </>
-          )}
+          <Sliders className="w-3.5 h-3.5" />
+          <span>Trim</span>
         </button>
 
-        {/* Right 1: Canvas View (if currently in controls or results) */}
-        {mobileTab !== 'canvas' ? (
-          <button
-            type="button"
-            onClick={() => setMobileTab('canvas')}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gray-100 dark:bg-[#1F2937] hover:bg-gray-200 dark:hover:bg-[#374151] text-gray-700 dark:text-gray-300 font-semibold text-xs active:scale-95 transition-all min-h-[44px] shrink-0 border border-gray-200 dark:border-[#374151]"
-            title="View Live Canvas"
-          >
-            <Maximize className="w-4 h-4 text-blue-500" />
-            <span className="hidden xs:inline">Canvas</span>
-          </button>
-        ) : (
-          /* Right 2: Panels Results / Quick Export */
-          <button
-            type="button"
-            onClick={() => setMobileTab('results')}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all active:scale-95 min-h-[44px] shrink-0 border ${
-              mobileTab === 'results'
-                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                : 'bg-gray-100 dark:bg-[#1F2937] text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-[#374151] border-gray-200 dark:border-[#374151]'
-            }`}
-            title="View Output Panels"
-          >
-            <Layers className="w-4 h-4" />
-            <span className="hidden xs:inline">Panels</span>
-            <span className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-[#374151] text-[10px] font-mono font-bold">
-              {generatedPanels.length}
-            </span>
-          </button>
-        )}
-
-        {/* Quick ZIP Export icon button if panels exist */}
-        {generatedPanels.length > 0 && (
-          <button
-            type="button"
-            onClick={images.length > 1 ? handleBatchExportZip : handleDownloadZip}
-            disabled={isGenerating}
-            className="p-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-md active:scale-95 transition-all min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
-            title="Download ZIP"
-          >
-            <FileArchive className="w-4 h-4" />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setMobileSheet((s) => (s === 'results' ? 'none' : 'results'))}
+          className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            mobileSheet === 'results'
+              ? 'bg-[#00E676] text-[#041812]'
+              : isDarkCanvas
+              ? 'bg-[#041812] text-[#F4F9F6]'
+              : 'bg-[#F4F9F6] text-[#062C22]'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>Export ({activePanels.length || currentSlices.length})</span>
+        </button>
       </div>
     </div>
   );

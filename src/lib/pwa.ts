@@ -26,6 +26,25 @@ export function registerPwaServiceWorker() {
     return;
   }
 
+  // Never cache Vite dev modules/deps with a Service Worker in development
+  if (import.meta.env.DEV) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((reg) => {
+        reg.unregister().catch(() => {});
+      });
+    });
+    if ('caches' in window) {
+      caches.keys().then((names) => {
+        names.forEach((name) => {
+          if (name.startsWith('vistaro-cache-')) {
+            caches.delete(name).catch(() => {});
+          }
+        });
+      });
+    }
+    return;
+  }
+
   // 1. Capture beforeinstallprompt for custom install triggers
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
