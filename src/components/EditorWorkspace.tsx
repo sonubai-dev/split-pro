@@ -691,7 +691,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   return (
     <div
-      className={`h-[calc(100vh-52px)] w-full flex flex-col overflow-hidden transition-colors ${
+      className={`h-[calc(100dvh-52px)] min-h-0 w-full flex flex-col overflow-hidden transition-colors ${
         isDarkCanvas ? 'bg-[#041812] text-[#F4F9F6]' : 'bg-[#F4F9F6] text-[#062C22]'
       }`}
     >
@@ -736,7 +736,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 : 'bg-[#F4F9F6] border-[#D9EAE2] text-[#4A6B5E]'
             }`}
           >
-            {image.width} Ã— {image.height} px
+            {image.width} × {image.height} px
           </span>
 
           <div className="hidden xl:flex items-center gap-1 ml-1">
@@ -920,7 +920,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                       ? 'bg-white dark:bg-[#1F2937] text-[#10B981] dark:text-[#00E676] border-[#00E676] shadow-xs font-semibold'
                       : 'bg-white/60 dark:bg-[#161B22] text-gray-600 dark:text-gray-400 border-gray-200 dark:border-[#30363D] hover:border-gray-300 dark:hover:border-gray-600'
                   }`}
-                  title={`Switch active preview to ${img.name} (${img.width}Ã—${img.height}px)`}
+                  title={`Switch active preview to ${img.name} (${img.width}×${img.height}px)`}
                 >
                   {img.url ? (
                     <img src={img.url} alt="" className="w-4 h-4 object-cover rounded shrink-0" />
@@ -931,7 +931,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                   )}
                   <span className="truncate max-w-[100px] sm:max-w-[130px]">{img.name}</span>
                   <span className="text-[10px] font-mono text-gray-400 dark:text-gray-500">
-                    {img.width}Ã—{img.height}
+                    {img.width}×{img.height}
                   </span>
                   {images.length > 1 && onRemoveImageIndex && (
                     <button
@@ -1169,7 +1169,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           </div>
           <span className="opacity-30">|</span>
           <span className="truncate max-w-[200px]">{image.name}</span>
-          <span>({image.width} Ã— {image.height}px)</span>
+          <span>({image.width} × {image.height}px)</span>
         </div>
 
         <div className="flex items-center gap-4">
@@ -1181,9 +1181,9 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         </div>
       </footer>
 
-      {/* Mobile 3-Tab Bottom Bar (< 768px / < lg) â€” Canvas always >=55% viewport */}
+      {/* Mobile 3-Tab Bottom Bar (< 768px / < lg) — always visible above Chrome mobile toolbar */}
       <div
-        className={`lg:hidden border-t px-2 py-1.5 grid grid-cols-3 gap-1.5 z-40 shrink-0 ${
+        className={`lg:hidden sticky bottom-0 border-t px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] grid grid-cols-3 gap-1.5 z-40 shrink-0 ${
           isDarkCanvas ? 'bg-[#07221B] border-[#10B981]/25' : 'bg-white border-[#D9EAE2]'
         }`}
       >

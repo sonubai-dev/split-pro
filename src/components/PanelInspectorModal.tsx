@@ -106,12 +106,12 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11px] font-mono text-gray-400 mt-0.5">
-                <span className="text-[#00E676] font-semibold">{panel.outputWidth} Ã— {panel.outputHeight} px</span>
-                <span>â€¢</span>
-                <span>Original Crop: {panel.sourceWidth} Ã— {panel.sourceHeight} px</span>
+                <span className="text-[#00E676] font-semibold">{panel.outputWidth} × {panel.outputHeight} px</span>
+                <span>•</span>
+                <span>Original Crop: {panel.sourceWidth} × {panel.sourceHeight} px</span>
                 {panel.sizeBytes && (
                   <>
-                    <span>â€¢</span>
+                    <span>•</span>
                     <span>{formatBytes(panel.sizeBytes)}</span>
                   </>
                 )}
@@ -226,7 +226,7 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
 
           {/* Quick instructions pill */}
           <div className="absolute bottom-3 left-4 px-3 py-1 rounded-full bg-[#111827]/80 border border-[#374151] text-[10px] text-gray-400 font-mono pointer-events-none backdrop-blur-xs">
-            Drag to pan â€¢ Use zoom buttons to inspect 8K line art sharpness
+            Drag to pan • Use zoom buttons to inspect 8K line art sharpness
           </div>
         </div>
 
@@ -234,9 +234,9 @@ export const PanelInspectorModal: React.FC<PanelInspectorModalProps> = ({
         <div className="px-4 py-2.5 border-t border-[#1F2937] bg-[#111827] flex items-center justify-between text-xs text-gray-400 font-mono">
           <div className="flex items-center gap-3">
             <span>FORMAT: <strong className="text-gray-200 uppercase">{panel.format}</strong></span>
-            <span>â€¢</span>
+            <span>•</span>
             <span>SHARPNESS: <strong className="text-[#10B981]">STUDIO 8K MASTER</strong></span>
-            <span>â€¢</span>
+            <span>•</span>
             <span>QUALITY: <strong className="text-emerald-400">100% LOSSLESS</strong></span>
           </div>
           <button

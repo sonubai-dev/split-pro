@@ -148,13 +148,13 @@ function createPanelCanvas(index: number): HTMLCanvasElement {
   ctx.textBaseline = 'alphabetic';
   ctx.font = 'bold 14px monospace';
   ctx.fillStyle = '#10B981';
-  const bottomLabels = ['SWIPE NEXT â†’', 'â† CONTINUOUS FLOW â†’', 'â† READY FOR REELS'];
+  const bottomLabels = ['SWIPE NEXT →', '← CONTINUOUS FLOW →', '← READY FOR REELS'];
   ctx.fillText(bottomLabels[index], 45, 615);
 
   ctx.textAlign = 'right';
   ctx.font = '13px monospace';
   ctx.fillStyle = '#64748B';
-  ctx.fillText('1080Ã—1350 â€¢ 4:5', 495, 615);
+  ctx.fillText('1080×1350 • 4:5', 495, 615);
 
   return canvas;
 }
@@ -453,7 +453,7 @@ export const ThreeAiStoryboardShowcase: React.FC<ThreeAiStoryboardShowcaseProps>
           <div className="text-left">
             <div className="flex items-center gap-2">
               <span className="font-mono text-[10px] text-[#10B981] uppercase font-bold tracking-wider">
-                INPUT PROMPT â€¢ CHATGPT / DALL-E / MIDJOURNEY
+                INPUT PROMPT • CHATGPT / DALL-E / MIDJOURNEY
               </span>
               <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1">
                 <Check className="w-2.5 h-2.5" />

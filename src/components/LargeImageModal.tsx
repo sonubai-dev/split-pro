@@ -28,7 +28,7 @@ export const LargeImageModal: React.FC<LargeImageModalProps> = ({
           <div>
             <h3 className="text-base font-semibold text-gray-900 dark:text-white">Large Image Memory Protection</h3>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1 leading-relaxed">
-              This image is high-resolution ({dimensions.width} Ã— {dimensions.height} px, ~{dimensions.memoryMB} MB uncompressed).
+              This image is high-resolution ({dimensions.width} × {dimensions.height} px, ~{dimensions.memoryMB} MB uncompressed).
               Processing in browser memory may take a few moments.
             </p>
           </div>
@@ -48,7 +48,7 @@ export const LargeImageModal: React.FC<LargeImageModalProps> = ({
               <Cpu className="w-4 h-4 text-[#10B981] dark:text-[#00E676]" />
             </div>
             <p className="text-xs text-gray-500 dark:text-gray-400 font-mono">
-              100% original {dimensions.width}Ã—{dimensions.height}px fidelity.
+              100% original {dimensions.width}×{dimensions.height}px fidelity.
             </p>
           </button>
 

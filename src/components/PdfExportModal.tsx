@@ -102,8 +102,8 @@ export const PdfExportModal: React.FC<PdfExportModalProps> = ({
             </label>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { id: 'a4', label: 'A4 (210 Ã— 297 mm)' },
-                { id: 'letter', label: 'US Letter (8.5 Ã— 11 in)' },
+                { id: 'a4', label: 'A4 (210 × 297 mm)' },
+                { id: 'letter', label: 'US Letter (8.5 × 11 in)' },
               ].map((opt) => (
                 <button
                   key={opt.id}

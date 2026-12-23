@@ -369,7 +369,7 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
       onTouchEnd={handleTouchEnd}
       onTouchCancel={handleTouchEnd}
       onDoubleClick={handleCanvasDoubleClick}
-      className={`relative w-full h-full min-h-[380px] flex items-center justify-center overflow-hidden select-none touch-none transition-colors ${
+      className={`relative w-full h-full min-h-0 flex-1 flex items-center justify-center overflow-hidden select-none touch-none transition-colors ${
         canvasTheme === 'dark' ? 'bg-studio-canvas-dark' : 'bg-studio-canvas-light'
       } ${isPanning ? 'cursor-grabbing' : 'cursor-grab'}`}
     >
@@ -561,7 +561,7 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                         : 'border border-dashed border-[#00E676]/60 hover:border-[#00E676] hover:bg-[#00E676]/8'
                     }`}
                   >
-                    {/* Panel Number Badge â€” Electric Mint index badge */}
+                    {/* Panel Number Badge — Electric Mint index badge */}
                     {showNumbers && width >= 28 && (
                       <div
                         className={`absolute flex items-center gap-1 rounded-full bg-[#041812]/90 text-[#F4F9F6] border border-[#00E676]/40 font-mono font-bold shadow-sm pointer-events-none backdrop-blur-xs max-w-[calc(100%-8px)] overflow-hidden ${
@@ -571,9 +571,9 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                         <span className="text-[#00E676] font-bold shrink-0">
                           {String(slice.index).padStart(2, '0')}
                         </span>
-                        {width >= 96 && (
+                        {width >= 150 && (
                           <span className="text-[#8FB0A3] text-[9px] truncate">
-                            {slice.sourceWidth}Ã—{slice.sourceHeight}
+                            {slice.sourceWidth}×{slice.sourceHeight}
                           </span>
                         )}
                       </div>
