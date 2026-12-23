@@ -571,7 +571,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#062C22] hover:bg-[#10B981] text-[#F4F9F6] hover:text-[#041812] text-xs font-bold transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>APK (20.5 MB)</span>
+                  <span>APK (228 KB)</span>
                 </a>
               </div>
             </div>

@@ -52,6 +52,12 @@ import {
   VideoFitMode,
 } from '../video/types';
 import { analyzeAudioFileBeats, buildBeatAlignedSlideDurations } from '../video/beatSync';
+import {
+  runAutoDirector,
+  synthesizeTransitionWhoosh,
+  analyzeSlidePixels,
+  SlideVisualProfile,
+} from '../video/autoDirector';
 import { generateRendyVariations, VIRAL_HOOK_TEMPLATES } from '../video/rendyVariations';
 import { getDemoMotionStoryboardSpecs, svgDataUrlToBlob } from '../video/demoStoryboard';
 import {
@@ -879,6 +885,71 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
     }));
   };
 
+  const handleAutoDirector = () => {
+    if (activeSlides.length === 0) {
+      onToast('Add Media First', 'Upload a storyboard or images to run Auto-Director.', 'warning');
+      return;
+    }
+
+    const profiles: SlideVisualProfile[] = activeSlides.map((s) => {
+      const url = s.blobUrl;
+      if (!url || typeof document === 'undefined') {
+        return { focalX: 0.5, focalY: 0.5, avgLuminance: 128, warmth: 0 };
+      }
+      const img = document.querySelector<HTMLImageElement>(`img[src="${url}"]`);
+      if (img && img.complete && img.naturalWidth > 0) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 48;
+          canvas.height = 48;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, 48, 48);
+            const data = ctx.getImageData(0, 0, 48, 48).data;
+            return analyzeSlidePixels(data, 48, 48);
+          }
+        } catch {
+          // Fall back to balanced center profile
+        }
+      }
+      return { focalX: 0.5, focalY: 0.5, avgLuminance: 128, warmth: 0 };
+    });
+
+    const plan = runAutoDirector(profiles, settings.aspectRatio, settings.viralHook?.text);
+    setCurrentTimeSec(0);
+    setSlides((prev) =>
+      prev.map((s, idx) => ({
+        ...s,
+        motion: plan.slideMotions[idx % plan.slideMotions.length],
+        captionColor: s.captionText ? plan.captionColor : s.captionColor,
+        captionPos: s.captionText ? plan.captionPosition : s.captionPos,
+      }))
+    );
+
+    const beatTimes = settings.audio?.beatTimesSec || [];
+    const shouldBeatSync = beatTimes.length >= 2;
+    const slideDurationsSec = shouldBeatSync
+      ? buildBeatAlignedSlideDurations(activeSlides.length, beatTimes, plan.durationPerSlide)
+      : undefined;
+
+    setSettings((prev) => ({
+      ...prev,
+      durationPerSlide: plan.durationPerSlide,
+      transition: plan.transition,
+      transitionDuration: plan.transitionDuration,
+      easing: 'ease-in-out',
+      colorGrade: plan.colorGrade,
+      visualEffect: plan.visualEffect,
+      beatSyncEnabled: shouldBeatSync ? true : prev.beatSyncEnabled,
+      beatPulseIntensity: plan.beatPulseIntensity,
+      slideDurationsSec: slideDurationsSec ?? prev.slideDurationsSec,
+      viralHook: plan.viralHook,
+    }));
+
+    synthesizeTransitionWhoosh(0.18);
+    onToast('Auto-Director Ready', plan.summary, 'success');
+  };
+
   const handleAutoGenerateVariations = () => {
     if (activeSlides.length === 0) {
       onToast('Add Media First', 'Upload photos or import sliced panels to build 6 reel variations.', 'warning');
@@ -1512,7 +1583,17 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
                 <Layers className="w-3.5 h-3.5 text-[#10B981]" />
                 <span>Rendy-Style Reel Variations (1 Batch → 6 Reels)</span>
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={handleAutoDirector}
+                  disabled={isRendering || activeSlides.length === 0}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#00E676] hover:bg-[#10B981] text-[#041812] text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-40 shadow-xs"
+                  title="Automatically choose the best camera moves, color grade, pacing, and transitions"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>Auto-Director</span>
+                </button>
                 {variations.length > 0 && (
                   <button
                     type="button"

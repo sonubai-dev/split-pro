@@ -39,7 +39,7 @@ export function WebsiteView({
   const [activeLegalModal, setActiveLegalModal] = useState<'privacy' | 'terms' | 'google-play' | null>(null);
 
   const version = '1.0.2';
-  const size = '20.5 MB';
+  const size = '228 KB';
   const lastUpdated = 'November 2026';
 
   const handleDownload = () => {

@@ -850,6 +850,61 @@ async function main() {
     details: mcpLocalDetails,
   });
 
+  // Test 33: Auto-Director (Focal-Point Saliency, Speed-Ramp, Beat Zoom-Punch, Smart Caption & Plan)
+  let autoDirPassed = false;
+  let autoDirDetails = 'Failed';
+  try {
+    const {
+      analyzeSlidePixels,
+      applySpeedRamp,
+      computeBeatZoomPunch,
+      buildSmartCaptionStyle,
+      runAutoDirector,
+    } = await import('../src/video/autoDirector');
+
+    // Synthetic 32x32 dark-blue image with bright white block on left side
+    const w = 32;
+    const h = 32;
+    const buf = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const isSubject = x >= 6 && x <= 12 && y >= 10 && y <= 22;
+        buf[i] = isSubject ? 255 : 20;
+        buf[i + 1] = isSubject ? 255 : 40;
+        buf[i + 2] = isSubject ? 255 : 80;
+        buf[i + 3] = 255;
+      }
+    }
+    const profile = analyzeSlidePixels(buf, w, h);
+    const rampMid = applySpeedRamp(0.35);
+    const punchOnBeat = computeBeatZoomPunch(1.02, [1.0], 0.8);
+    const capLight = buildSmartCaptionStyle(210, '9:16');
+    const capDark = buildSmartCaptionStyle(60, '16:9');
+    const plan = runAutoDirector([profile, { ...profile, focalX: 0.72 }, profile, profile], '9:16');
+
+    const noConsecutiveRepeats = plan.slideMotions.every((m, idx) => idx === 0 || m !== plan.slideMotions[idx - 1]);
+    autoDirPassed =
+      profile.focalX < 0.5 &&
+      rampMid > 0.5 && rampMid < 0.65 &&
+      punchOnBeat > 1.0 && punchOnBeat <= 1.04 &&
+      capLight.color === '#062C22' && capLight.position === 'top' &&
+      capDark.color === '#FFFFFF' && capDark.position === 'bottom' &&
+      plan.slideMotions.length === 4 &&
+      noConsecutiveRepeats;
+    autoDirDetails = `focalX=${profile.focalX}, rampMid=${rampMid.toFixed(2)}, punch=${punchOnBeat}, grade=${plan.colorGrade}, noRepeats=${noConsecutiveRepeats}`;
+  } catch (e: any) {
+    autoDirDetails = e?.message || 'error';
+  }
+  suite.results.push({
+    testNumber: suite.results.length + 1,
+    name: 'Auto-Director: Focal Saliency, Speed-Ramp, Beat Punch & Smart Captions',
+    category: 'Video',
+    passed: autoDirPassed,
+    durationMs: 1,
+    details: autoDirDetails,
+  });
+
   suite.allPassed = suite.results.every((r) => r.passed);
 
   suite.results.forEach((r) => {
