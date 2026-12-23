@@ -18,6 +18,7 @@ import {
   drawViralHookOverlay,
 } from './rendyEffects';
 import { computeBeatPulseFactor } from './beatSync';
+import { computeBeatZoomPunch } from './autoDirector';
 
 export const VIDEO_PRESETS: Record<
   VideoPresetName,
@@ -580,11 +581,20 @@ export function renderExactFrame(
 
   const beatPulseBoost =
     settings.beatSyncEnabled && (settings.beatPulseIntensity ?? 0) > 0
-      ? computeBeatPulseFactor(
-          clampedTime,
-          settings.audio?.beatTimesSec,
-          settings.audio?.duration
-        ) * (settings.beatPulseIntensity ?? 0)
+      ? Math.max(
+          computeBeatPulseFactor(
+            clampedTime,
+            settings.audio?.beatTimesSec,
+            settings.audio?.duration
+          ) * (settings.beatPulseIntensity ?? 0),
+          (computeBeatZoomPunch(
+            clampedTime,
+            settings.audio?.beatTimesSec,
+            settings.beatPulseIntensity ?? 0.65
+          ) -
+            1) *
+            1.4
+        )
       : 0;
 
   const currentSlide = activeSlides[currentSlideIdx];
