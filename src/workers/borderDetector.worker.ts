@@ -9,57 +9,110 @@ export interface DetectBordersResult {
   vLines: number[];
   hLines: number[];
   detectedCount: number;
+  suggestedRows?: number;
+  suggestedCols?: number;
+  confidence?: number;
   error?: string;
 }
 
-// Applies a simple 3x3 Gaussian blur to a grayscale image array
-function gaussianBlur(data: Float32Array, width: number, height: number): Float32Array {
-  const blurred = new Float32Array(width * height);
-  const kernel = [
-    1, 2, 1,
-    2, 4, 2,
-    1, 2, 1
-  ];
-  const weightSum = 16;
-  
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      let sum = 0;
-      let k = 0;
-      for (let cy = -1; cy <= 1; cy++) {
-        for (let cx = -1; cx <= 1; cx++) {
-          sum += data[(y + cy) * width + (x + cx)] * kernel[k++];
-        }
-      }
-      blurred[y * width + x] = sum / weightSum;
-    }
-  }
-  return blurred;
+function medianOf(arr: Float32Array | number[]): number {
+  const copy = Array.from(arr).sort((a, b) => a - b);
+  if (copy.length === 0) return 0;
+  const mid = Math.floor(copy.length / 2);
+  return copy.length % 2 === 0 ? (copy[mid - 1] + copy[mid]) / 2 : copy[mid];
 }
 
-// Applies Sobel operator to find horizontal and vertical edge magnitudes
-function computeSobel(data: Float32Array, width: number, height: number) {
-  const sobelX = new Float32Array(width * height);
-  const sobelY = new Float32Array(width * height);
-  
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const idx = y * width + x;
-      // X gradient
-      sobelX[idx] = Math.abs(
-        -data[(y - 1) * width + (x - 1)] + data[(y - 1) * width + (x + 1)] +
-        -2 * data[y * width + (x - 1)] + 2 * data[y * width + (x + 1)] +
-        -data[(y + 1) * width + (x - 1)] + data[(y + 1) * width + (x + 1)]
-      );
-      // Y gradient
-      sobelY[idx] = Math.abs(
-        -data[(y - 1) * width + (x - 1)] - 2 * data[(y - 1) * width + x] - data[(y - 1) * width + (x + 1)] +
-        data[(y + 1) * width + (x - 1)] + 2 * data[(y + 1) * width + x] + data[(y + 1) * width + (x + 1)]
-      );
+/**
+ * Evaluates how strongly a 1D seam-energy profile matches a regular k-part grid (k in 1..6).
+ * Handles both solid gutters (white/black gaps) and zero-gap color-contrast borders
+ * (such as alternating dark-green / white carousel slides).
+ */
+function findBestRegularSplit(
+  edgeScore: Float32Array,
+  gutterScore: Float32Array,
+  size: number,
+  maxParts: number = 6
+): { parts: number; lines: number[]; confidence: number } {
+  const margin = Math.max(4, Math.floor(size * 0.04));
+  const innerEdge: number[] = [];
+  for (let i = margin; i < size - margin; i++) {
+    innerEdge.push(edgeScore[i]);
+  }
+  const medEdge = Math.max(0.01, medianOf(innerEdge));
+
+  let bestParts = 1;
+  let bestScore = 0;
+  let bestLines: number[] = [];
+
+  for (let k = 2; k <= maxParts; k++) {
+    const tol = Math.max(4, Math.floor(size * 0.032));
+    let sumPeakRatio = 0;
+    let strongCount = 0;
+    const candidateLines: number[] = [];
+
+    for (let s = 1; s < k; s++) {
+      const expected = Math.round((s * size) / k);
+      const start = Math.max(margin, expected - tol);
+      const end = Math.min(size - margin - 1, expected + tol);
+
+      let localBestIdx = expected;
+      let localBestVal = -1;
+      let localBestEdge = 0;
+      let localBestGutter = 0;
+
+      for (let idx = start; idx <= end; idx++) {
+        // Combine normalized step-edge jump with gutter uniformity
+        const eNorm = edgeScore[idx] / medEdge;
+        const gVal = gutterScore[idx];
+        const combined = eNorm * 0.72 + gVal * 4.5 * 0.28;
+        if (combined > localBestVal) {
+          localBestVal = combined;
+          localBestIdx = idx;
+          localBestEdge = eNorm;
+          localBestGutter = gVal;
+        }
+      }
+
+      // Check local contrast vs neighboring region just outside the seam
+      const nbStart = Math.max(margin, localBestIdx - tol * 2);
+      const nbEnd = Math.min(size - margin - 1, localBestIdx + tol * 2);
+      let nbSum = 0;
+      let nbCnt = 0;
+      for (let j = nbStart; j <= nbEnd; j++) {
+        if (Math.abs(j - localBestIdx) > 3) {
+          nbSum += edgeScore[j];
+          nbCnt++;
+        }
+      }
+      const localBg = nbCnt > 0 ? Math.max(0.01, nbSum / nbCnt) : medEdge;
+      const localContrast = edgeScore[localBestIdx] / localBg;
+
+      const isStrongSeam =
+        localContrast >= 1.55 || localBestEdge >= 1.75 || localBestGutter >= 0.72;
+      if (isStrongSeam) strongCount++;
+
+      sumPeakRatio += Math.max(localContrast, localBestEdge) + localBestGutter * 1.4;
+      candidateLines.push(localBestIdx);
+    }
+
+    // Penalize splits where not every seam is actually strong
+    if (strongCount === k - 1) {
+      const avgStrength = sumPeakRatio / (k - 1);
+      // Slight parsimony bias so 2×3 isn't falsely over-split into 4×6
+      const score = avgStrength * (1 - (k - 2) * 0.045);
+      if (score > bestScore && score >= 1.7) {
+        bestScore = score;
+        bestParts = k;
+        bestLines = candidateLines;
+      }
     }
   }
-  
-  return { sobelX, sobelY };
+
+  return {
+    parts: bestParts,
+    lines: bestLines,
+    confidence: Math.min(1, bestScore / 4),
+  };
 }
 
 self.onmessage = function (e: MessageEvent<DetectBordersMessage>) {
@@ -67,130 +120,121 @@ self.onmessage = function (e: MessageEvent<DetectBordersMessage>) {
     const { id, imageData, sensitivity } = e.data;
     const { width, height, data } = imageData;
 
-    if (!width || !height) {
+    if (!width || !height || width < 16 || height < 16) {
       self.postMessage({ id, vLines: [], hLines: [], detectedCount: 0 });
       return;
     }
 
-    // 1. Convert to Grayscale
-    const gray = new Float32Array(width * height);
-    for (let i = 0; i < width * height; i++) {
-      const idx = i * 4;
-      gray[i] = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-    }
+    // 1. Compute per-row & per-column adjacent RGB step-edge energy + uniformity (gutter) score
+    const rowEdge = new Float32Array(height);
+    const rowGutter = new Float32Array(height);
+    const colEdge = new Float32Array(width);
+    const colGutter = new Float32Array(width);
 
-    // 2. Apply Gaussian Blur to reduce noise
-    const blurred = gaussianBlur(gray, width, height);
+    // Row profiles (horizontal cut lines)
+    for (let y = 1; y < height - 1; y++) {
+      let diffSum = 0;
+      let jumpCount = 0;
+      let lumSum = 0;
+      let lumSqSum = 0;
+      const rowOffset = y * width * 4;
+      const prevOffset = (y - 1) * width * 4;
 
-    // 3. Sobel Edge Detection
-    const { sobelX, sobelY } = computeSobel(blurred, width, height);
-
-    // 4. Calculate projections (row and column scores)
-    const rowScores: { y: number; score: number }[] = [];
-    const minMarginY = Math.floor(height * 0.02);
-    const maxMarginY = Math.floor(height * 0.98);
-
-    for (let y = minMarginY; y < maxMarginY; y++) {
-      let sum = 0;
-      let sumSq = 0;
-      let edgeSum = 0;
-      
       for (let x = 0; x < width; x++) {
-        const val = blurred[y * width + x];
-        sum += val;
-        sumSq += val * val;
-        edgeSum += sobelY[y * width + x]; // using sobelY for horizontal lines
+        const i = rowOffset + x * 4;
+        const p = prevOffset + x * 4;
+        const dr = Math.abs(data[i] - data[p]);
+        const dg = Math.abs(data[i + 1] - data[p + 1]);
+        const db = Math.abs(data[i + 2] - data[p + 2]);
+        const d = (dr + dg + db) / 3;
+        diffSum += d;
+        if (d > 22) jumpCount++;
+
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        lumSum += lum;
+        lumSqSum += lum * lum;
       }
-      
-      const mean = sum / width;
-      const variance = sumSq / width - mean * mean;
-      const stdDev = Math.sqrt(Math.max(0, variance));
-      
-      // A strong gutter is usually very uniform (low stdDev) OR it is surrounded by strong horizontal edges
-      const gutterScore = (255 - Math.min(255, stdDev * 3)) / 255;
-      const edgeScore = Math.min(1, (edgeSum / width) / 100);
-      
-      const totalScore = gutterScore * 0.8 + edgeScore * 0.2;
-      rowScores.push({ y, score: totalScore });
+
+      const meanDiff = diffSum / width;
+      const jumpFrac = jumpCount / width;
+      rowEdge[y] = meanDiff * (0.45 + jumpFrac * 1.4);
+
+      const meanLum = lumSum / width;
+      const variance = Math.max(0, lumSqSum / width - meanLum * meanLum);
+      const stdDev = Math.sqrt(variance);
+      // True gutter is extremely uniform (solid white, black, or gray bar)
+      rowGutter[y] = stdDev < 18 ? Math.max(0, 1 - stdDev / 18) : 0;
     }
 
-    const colScores: { x: number; score: number }[] = [];
-    const minMarginX = Math.floor(width * 0.02);
-    const maxMarginX = Math.floor(width * 0.98);
+    // Column profiles (vertical cut lines)
+    for (let x = 1; x < width - 1; x++) {
+      let diffSum = 0;
+      let jumpCount = 0;
+      let lumSum = 0;
+      let lumSqSum = 0;
 
-    for (let x = minMarginX; x < maxMarginX; x++) {
-      let sum = 0;
-      let sumSq = 0;
-      let edgeSum = 0;
-      
       for (let y = 0; y < height; y++) {
-        const val = blurred[y * width + x];
-        sum += val;
-        sumSq += val * val;
-        edgeSum += sobelX[y * width + x]; // using sobelX for vertical lines
+        const i = (y * width + x) * 4;
+        const p = (y * width + (x - 1)) * 4;
+        const dr = Math.abs(data[i] - data[p]);
+        const dg = Math.abs(data[i + 1] - data[p + 1]);
+        const db = Math.abs(data[i + 2] - data[p + 2]);
+        const d = (dr + dg + db) / 3;
+        diffSum += d;
+        if (d > 22) jumpCount++;
+
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        lumSum += lum;
+        lumSqSum += lum * lum;
       }
-      
-      const mean = sum / height;
-      const variance = sumSq / height - mean * mean;
-      const stdDev = Math.sqrt(Math.max(0, variance));
-      
-      const gutterScore = (255 - Math.min(255, stdDev * 3)) / 255;
-      const edgeScore = Math.min(1, (edgeSum / height) / 100);
-      
-      const totalScore = gutterScore * 0.8 + edgeScore * 0.2;
-      colScores.push({ x, score: totalScore });
+
+      const meanDiff = diffSum / height;
+      const jumpFrac = jumpCount / height;
+      colEdge[x] = meanDiff * (0.45 + jumpFrac * 1.4);
+
+      const meanLum = lumSum / height;
+      const variance = Math.max(0, lumSqSum / height - meanLum * meanLum);
+      const stdDev = Math.sqrt(variance);
+      colGutter[x] = stdDev < 18 ? Math.max(0, 1 - stdDev / 18) : 0;
     }
 
-    // 5. Adaptive Thresholding based on sensitivity
-    const clampedSens = Math.max(1, Math.min(20, sensitivity));
-    // High sensitivity (20) lowers the threshold, low sensitivity (1) raises it
-    const scoreThreshold = 0.92 - (clampedSens / 20) * 0.45;
-
-    // 6. Non-maximum suppression & Local Peak Clustering
-    const minDistanceY = Math.max(8, Math.round(height * 0.05));
-    const candidateHLines = rowScores
-      .filter((r) => r.score >= scoreThreshold)
-      .sort((a, b) => b.score - a.score);
-      
-    const selectedHLines: number[] = [];
-    for (const cand of candidateHLines) {
-      if (selectedHLines.every((y) => Math.abs(y - cand.y) > minDistanceY)) {
-        selectedHLines.push(cand.y);
-      }
+    // 2. Smooth 3-tap box filter on edge profiles to handle 1-2px anti-aliased borders
+    const smoothRow = new Float32Array(height);
+    const smoothCol = new Float32Array(width);
+    for (let y = 1; y < height - 1; y++) {
+      smoothRow[y] = (rowEdge[y - 1] + rowEdge[y] * 2 + rowEdge[y + 1]) / 4;
+    }
+    for (let x = 1; x < width - 1; x++) {
+      smoothCol[x] = (colEdge[x - 1] + colEdge[x] * 2 + colEdge[x + 1]) / 4;
     }
 
-    const minDistanceX = Math.max(8, Math.round(width * 0.05));
-    const candidateVLines = colScores
-      .filter((c) => c.score >= scoreThreshold)
-      .sort((a, b) => b.score - a.score);
-      
-    const selectedVLines: number[] = [];
-    for (const cand of candidateVLines) {
-      if (selectedVLines.every((x) => Math.abs(x - cand.x) > minDistanceX)) {
-        selectedVLines.push(cand.x);
-      }
-    }
+    // 3. Find best regular grid (rows x cols, 1..6 each)
+    const maxParts = sensitivity >= 15 ? 6 : 5;
+    const hBest = findBestRegularSplit(smoothRow, rowGutter, height, maxParts);
+    const vBest = findBestRegularSplit(smoothCol, colGutter, width, maxParts);
 
-    const hLines = selectedHLines.sort((a, b) => a - b);
-    const vLines = selectedVLines.sort((a, b) => a - b);
+    const hLines = hBest.lines.sort((a, b) => a - b);
+    const vLines = vBest.lines.sort((a, b) => a - b);
     const detectedCount = (vLines.length + 1) * (hLines.length + 1);
 
     const result: DetectBordersResult = {
       id,
       vLines,
       hLines,
-      detectedCount
+      detectedCount,
+      suggestedRows: hBest.parts,
+      suggestedCols: vBest.parts,
+      confidence: Number(((hBest.confidence + vBest.confidence) / 2).toFixed(2)),
     };
 
     self.postMessage(result);
-
   } catch (err: any) {
     self.postMessage({
       id: e.data?.id,
       vLines: [],
       hLines: [],
       detectedCount: 0,
-      error: err.message || 'Unknown error during border detection'
+      error: err?.message || 'Unknown error during border detection',
     } as DetectBordersResult);
   }
 };
