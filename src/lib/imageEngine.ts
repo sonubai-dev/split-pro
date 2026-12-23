@@ -1264,7 +1264,14 @@ export function formatBytes(bytes: number, decimals = 1): string {
 export async function detectPictureBordersAsync(
   image: LoadedImage,
   sensitivity: number = 10
-): Promise<{ vLines: number[]; hLines: number[]; detectedCount: number }> {
+): Promise<{
+  vLines: number[];
+  hLines: number[];
+  detectedCount: number;
+  suggestedRows?: number;
+  suggestedCols?: number;
+  confidence?: number;
+}> {
   return new Promise((resolve, reject) => {
     const width = image.width;
     const height = image.height;
@@ -1315,7 +1322,10 @@ export async function detectPictureBordersAsync(
             resolve({
               vLines,
               hLines,
-              detectedCount: (vLines.length + 1) * (hLines.length + 1)
+              detectedCount: (vLines.length + 1) * (hLines.length + 1),
+              suggestedRows: e.data.suggestedRows,
+              suggestedCols: e.data.suggestedCols,
+              confidence: e.data.confidence,
             });
           }
           BorderWorker.terminate();

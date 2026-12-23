@@ -93,23 +93,39 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
     return Array.from(lines);
   }, [slices, settings.splitMode, image.height]);
 
-  // Initial fit to screen on image load
+  // Track whether user has manually zoomed/panned so ResizeObserver only auto-fits cleanly
+  const hasUserZoomedRef = useRef(false);
+
+  // Initial fit to screen on image load (with responsive padding for mobile)
   const fitToScreen = useCallback(() => {
     if (!containerRef.current || !image) return;
-    const containerW = containerRef.current.clientWidth - 48;
-    const containerH = containerRef.current.clientHeight - 48;
+    const isMobile = containerRef.current.clientWidth < 640;
+    const padX = isMobile ? 20 : 48;
+    const padY = isMobile ? 76 : 92; // leave breathing room for floating toolbar
+    const containerW = containerRef.current.clientWidth - padX;
+    const containerH = containerRef.current.clientHeight - padY;
     if (containerW <= 0 || containerH <= 0) return;
 
     const scaleW = containerW / Math.max(1, image.width);
     const scaleH = containerH / Math.max(1, image.height);
     const fitScale = Math.min(scaleW, scaleH, 1.0); // Don't upscale past 100% on initial fit
 
+    hasUserZoomedRef.current = false;
     setZoom(fitScale > 0 ? fitScale : 0.5);
     setPan({ x: 0, y: 0 });
   }, [image]);
 
   useEffect(() => {
     fitToScreen();
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (!hasUserZoomedRef.current) {
+        fitToScreen();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [fitToScreen]);
 
   useEffect(() => {

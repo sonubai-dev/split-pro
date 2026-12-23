@@ -228,7 +228,7 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
           </div>
         ) : (
           <p className={`text-xs ${isDarkPanel ? 'text-[#8FB0A3]' : 'text-[#4A6B5E]'}`}>
-            Generating live slice previews...
+            Live slide previews — tap any slide to download or skip.
           </p>
         )}
 
@@ -265,7 +265,7 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
               <RefreshCw className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`} />
             </div>
             <h4 className="text-xs font-semibold mb-1">
-              {isGenerating ? 'Slicing Live Panels...' : 'Ready to Slice'}
+              {isGenerating ? 'Preparing slides...' : 'Creating live previews...'}
             </h4>
             <button
               type="button"
@@ -273,7 +273,7 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
               disabled={isGenerating}
               className="mt-2 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#00E676] hover:bg-[#10B981] text-[#041812] transition-colors cursor-pointer"
             >
-              {isGenerating ? 'Slicing...' : 'Refresh Panels'}
+              {isGenerating ? 'Slicing...' : 'Slice Now'}
             </button>
           </div>
         ) : (

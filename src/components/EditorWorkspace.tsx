@@ -41,7 +41,15 @@ import {
   calculateSlices,
   generatePanelOutputs,
   generateSmartSuggestions,
+  detectPictureBordersAsync,
 } from '../lib/imageEngine';
+import {
+  buildPreviewCacheKey,
+  getCachedPreviews,
+  setCachedPreviews,
+  generateFastThumbnails,
+  clearPreviewCache,
+} from '../lib/previewCache';
 import {
   downloadBlob,
   createAndDownloadZip,
@@ -115,6 +123,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
   // Generated full-resolution panels
   const [generatedPanels, setGeneratedPanels] = useState<PanelSlice[]>([]);
+  const isFullResReadyRef = useRef<boolean>(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isVideoDrawerOpen, setIsVideoDrawerOpen] = useState(false);
   const [abortController, setAbortController] = useState<AbortController | null>(null);
@@ -177,6 +186,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
       );
 
       setGeneratedPanels(results);
+      isFullResReadyRef.current = true;
       setIsGenerating(false);
       setProgress((prev) => ({ ...prev, active: false }));
       onToast(
@@ -206,35 +216,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     }
   }, [image, currentSlices, settings, generatedPanels, setProgress, onToast]);
 
-  // Persistent tracking of active blob URLs so renames/reorders do not prematurely revoke thumbnails
-  const activeBlobUrlsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    const currentUrls = new Set(
-      generatedPanels
-        .map((p) => p.blobUrl)
-        .filter((u): u is string => Boolean(u && u.startsWith('blob:')))
-    );
-
-    // Only revoke URLs that were discarded from the panel set
-    activeBlobUrlsRef.current.forEach((url) => {
-      if (!currentUrls.has(url)) {
-        URL.revokeObjectURL(url);
-        activeBlobUrlsRef.current.delete(url);
-      }
-    });
-
-    // Track active URLs
-    currentUrls.forEach((url) => activeBlobUrlsRef.current.add(url));
-  }, [generatedPanels]);
-
-  // Revoke all remaining active URLs on component unmount only
+  // Cache owns thumbnail blob URL lifecycle (LRU eviction); clear on unmount
   useEffect(() => {
     return () => {
-      activeBlobUrlsRef.current.forEach((url) => {
-        URL.revokeObjectURL(url);
-      });
-      activeBlobUrlsRef.current.clear();
+      clearPreviewCache();
     };
   }, []);
 
@@ -252,30 +237,81 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     });
   }, []);
 
-  // Auto-generate live slice previews whenever image or slice geometry changes (eliminates empty drawer state)
+  // Smart Auto-Detect handler (finds exact grid layout e.g. 2x3, 3x3, 1x3)
+  const autoDetectedImageIdsRef = useRef<Set<string>>(new Set());
+  const [isAutoDetecting, setIsAutoDetecting] = useState(false);
+
+  const runSmartAutoDetect = useCallback(
+    async (silent = false) => {
+      if (!image) return;
+      setIsAutoDetecting(true);
+      try {
+        const res = await detectPictureBordersAsync(image, 14);
+        const r = res.suggestedRows || (res.hLines.length + 1);
+        const c = res.suggestedCols || (res.vLines.length + 1);
+        if (r * c > 1 && r <= 6 && c <= 6) {
+          onUpdateSettings({ splitMode: 'grid', rows: r, columns: c });
+          if (!silent) {
+            onToast(
+              'Auto-Detect Complete',
+              `Detected ${r} × ${c} (${r * c} slides) grid automatically.`,
+              'success'
+            );
+          }
+        } else if (!silent) {
+          onToast(
+            'Auto-Detect',
+            'Could not find clear borders — pick a quick preset like 2×3 or 3×3.',
+            'info'
+          );
+        }
+      } catch {
+        if (!silent) {
+          onToast('Auto-Detect Failed', 'Please choose a grid preset manually.', 'warning');
+        }
+      } finally {
+        setIsAutoDetecting(false);
+      }
+    },
+    [image, onUpdateSettings, onToast]
+  );
+
+  // Run Smart Auto-Detect once automatically when a brand-new image loads
+  useEffect(() => {
+    const key = image?.url || image?.name;
+    if (!key) return;
+    if (autoDetectedImageIdsRef.current.has(key)) return;
+    autoDetectedImageIdsRef.current.add(key);
+    const timer = setTimeout(() => {
+      void runSmartAutoDetect(true);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [image?.url, image?.name, runSmartAutoDetect]);
+
+  // Fast cached live slice previews (LRU cache + 360px JPEG thumbnails for instant response)
   useEffect(() => {
     if (!image || currentSlices.length === 0) return;
+    const cacheKey = buildPreviewCacheKey(image, settings);
+    const cached = getCachedPreviews(cacheKey);
+    if (cached) {
+      isFullResReadyRef.current = false;
+      setGeneratedPanels(cached);
+      return;
+    }
+
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const previewSettings: EditorSettings = {
-          ...settings,
-          enhanceTo8K: false,
-          enhanceTo4K: false,
-          resolutionMode: 'original',
-          sharpnessBoost: false,
-          clarityBoost: false,
-          storyboardEnhance: false,
-          progressiveUpscale: false,
-        };
-        const slices = await generatePanelOutputs(image, currentSlices, previewSettings);
-        if (!cancelled) {
-          setGeneratedPanels(slices);
+        const thumbs = await generateFastThumbnails(image, currentSlices, 360);
+        if (!cancelled && thumbs.length > 0) {
+          isFullResReadyRef.current = false;
+          setCachedPreviews(cacheKey, thumbs);
+          setGeneratedPanels(thumbs);
         }
       } catch {
-        // Ignore transient cancellation/error during rapid slider drag
+        // Ignore transient cancellation during rapid slider drag
       }
-    }, 220);
+    }, 120);
 
     return () => {
       cancelled = true;
@@ -284,12 +320,17 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   }, [
     image,
     currentSlices,
-    settings.outputFormat,
-    settings.quality,
-    settings.contrast,
-    settings.namingPrefix,
-    settings.namingPattern,
-    settings.includeGridCoordsInName,
+    settings.splitMode,
+    settings.rows,
+    settings.columns,
+    settings.verticalCount,
+    settings.horizontalCount,
+    settings.outerMargin,
+    settings.horizontalGap,
+    settings.verticalGap,
+    settings.gapBehavior,
+    settings.customVLines,
+    settings.customHLines,
   ]);
 
   // Single panel download
@@ -342,9 +383,10 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   // Download all panels
   const handleDownloadAll = useCallback(async () => {
     let panelsToDownload = activePanels;
-    if (panelsToDownload.length === 0) {
+    if (panelsToDownload.length === 0 || !isFullResReadyRef.current) {
       try {
         panelsToDownload = await generatePanelOutputs(image, currentSlices, settings);
+        isFullResReadyRef.current = true;
         setGeneratedPanels(panelsToDownload);
       } catch (e) {
         onToast('Download Failed', 'Could not generate panels.', 'error');
@@ -360,7 +402,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   // Download ZIP
   const handleDownloadZip = useCallback(async () => {
     let panelsToZip = activePanels;
-    if (panelsToZip.length === 0) {
+    if (panelsToZip.length === 0 || !isFullResReadyRef.current) {
       try {
         setIsGenerating(true);
         setProgress({
@@ -380,6 +422,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             percentage: prog.percentage,
           }));
         });
+        isFullResReadyRef.current = true;
         setGeneratedPanels(panelsToZip);
       } catch (e) {
         setIsGenerating(false);
@@ -813,6 +856,17 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
 
         {/* Right: Canvas Light/Dark Toggle, Replace Image, Split Primary Export CTA */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void runSmartAutoDetect(false)}
+            disabled={isAutoDetecting}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-[#00E676]/50 text-[#00E676] bg-[#00E676]/10 hover:bg-[#00E676]/20 transition-colors cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+            title="Auto-detect grid lines"
+          >
+            <Sparkles className={`w-3.5 h-3.5 ${isAutoDetecting ? 'animate-spin' : ''}`} />
+            <span>{isAutoDetecting ? 'Detecting...' : 'Auto'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setCanvasTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
