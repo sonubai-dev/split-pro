@@ -225,19 +225,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 )}
 
                 <a
-                  href="https://github.com/sonubai-dev/split-pro/releases/latest/download/vistaro-android.apk"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[#062C22] dark:text-[#F4F9F6] hover:bg-[#F4F9F6] dark:hover:bg-[#041812] transition-colors cursor-pointer font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    <Smartphone className="w-3.5 h-3.5 text-[#10B981]" />
-                    <span>Android App (.APK)</span>
-                  </span>
-                  <ExternalLink className="w-3 h-3 text-[#10B981]" />
-                </a>
-
-                <a
                   href="https://zellonai.online/"
                   target="_blank"
                   rel="noopener noreferrer"

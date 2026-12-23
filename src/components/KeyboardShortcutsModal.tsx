@@ -17,7 +17,7 @@ const SHORTCUTS = [
   { keys: ['Delete'], desc: 'Delete selected custom split line' },
   { keys: ['Space + Drag'], desc: 'Pan Slicer viewport' },
   { keys: ['Space'], desc: 'Play / Pause Motion Studio reel' },
-  { keys: ['â†', 'â†’'], desc: 'Previous / Next slide & jump playhead' },
+  { keys: ['←', '→'], desc: 'Previous / Next slide & jump playhead' },
   { keys: ['C'], desc: 'Hold to Compare Raw frame (Motion Studio)' },
   { keys: ['Ctrl', 'Shift', 'Z'], desc: 'Redo Motion / Slicer edit' },
 ];
@@ -75,7 +75,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         </button>
 
         <div className="pt-1 text-center text-[11px] text-gray-400 dark:text-gray-500">
-          VistaroAI â€¢ Created by <span className="font-semibold text-gray-600 dark:text-gray-300">SOLITA SOLUTIONS</span>
+          VistaroAI • Created by <span className="font-semibold text-gray-600 dark:text-gray-300">SOLITA SOLUTIONS</span>
         </div>
       </div>
     </div>

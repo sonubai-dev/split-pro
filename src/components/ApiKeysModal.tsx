@@ -128,7 +128,7 @@ VISTARO_API_KEY = "${displayToken}"`;
       setKeys((prev) => [record, ...prev]);
       setNewlyCreatedToken(rawToken);
       setKeyName('My Agent Key');
-      onToast?.('API Key Created', 'Copy your vst_live_ key now â€” it is only shown once.', 'success');
+      onToast?.('API Key Created', 'Copy your vst_live_ key now — it is only shown once.', 'success');
     } catch (err: any) {
       onToast?.('Key Creation Failed', err?.message || 'Could not save API key.', 'error');
     } finally {
@@ -186,7 +186,7 @@ VISTARO_API_KEY = "${displayToken}"`;
                   }}
                   className="text-[11px] font-semibold text-[#10B981] hover:underline cursor-pointer"
                 >
-                  Sign in to create keys â†’
+                  Sign in to create keys →
                 </button>
               )}
             </div>
@@ -219,7 +219,7 @@ VISTARO_API_KEY = "${displayToken}"`;
             {newlyCreatedToken && (
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-1.5">
                 <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
-                  New API Key â€” copy and save it now (it won&apos;t be shown again):
+                  New API Key — copy and save it now (it won&apos;t be shown again):
                 </p>
                 <div className="flex items-center gap-2">
                   <code className="flex-1 px-2.5 py-1.5 rounded bg-white dark:bg-slate-950 font-mono text-[11px] text-slate-900 dark:text-emerald-200 break-all border border-emerald-200 dark:border-emerald-900">

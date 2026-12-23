@@ -51,13 +51,13 @@ interface ControlPanelProps {
 const AUTO_PARTS_PRESETS = [1, 10, 20];
 
 const GRID_PRESETS = [
-  { r: 1, c: 2, label: '1 Ã— 2' },
-  { r: 1, c: 3, label: '1 Ã— 3' },
-  { r: 2, c: 2, label: '2 Ã— 2' },
-  { r: 2, c: 3, label: '2 Ã— 3' },
-  { r: 3, c: 3, label: '3 Ã— 3' },
-  { r: 3, c: 4, label: '3 Ã— 4' },
-  { r: 4, c: 4, label: '4 Ã— 4' },
+  { r: 1, c: 2, label: '1 × 2' },
+  { r: 1, c: 3, label: '1 × 3' },
+  { r: 2, c: 2, label: '2 × 2' },
+  { r: 2, c: 3, label: '2 × 3' },
+  { r: 3, c: 3, label: '3 × 3' },
+  { r: 3, c: 4, label: '3 × 4' },
+  { r: 4, c: 4, label: '4 × 4' },
 ];
 
 const VERTICAL_PRESETS = [2, 3, 4, 5, 6, 8, 10];
@@ -199,11 +199,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
           <div className="grid grid-cols-3 gap-1.5">
             {[
-              { id: '2x2', r: 2, c: 2, label: '2Ã—2', mode: 'grid' as const },
-              { id: '3x2', r: 2, c: 3, label: '3Ã—2', mode: 'grid' as const },
-              { id: '3x3', r: 3, c: 3, label: '3Ã—3', mode: 'grid' as const },
-              { id: '3x4', r: 4, c: 3, label: '3Ã—4', mode: 'grid' as const },
-              { id: '1x3', r: 1, c: 3, label: '1Ã—3', mode: 'grid' as const },
+              { id: '2x2', r: 2, c: 2, label: '2×2', mode: 'grid' as const },
+              { id: '3x2', r: 2, c: 3, label: '3×2', mode: 'grid' as const },
+              { id: '3x3', r: 3, c: 3, label: '3×3', mode: 'grid' as const },
+              { id: '3x4', r: 4, c: 3, label: '3×4', mode: 'grid' as const },
+              { id: '1x3', r: 1, c: 3, label: '1×3', mode: 'grid' as const },
               { id: 'custom', r: settings.rows, c: settings.columns, label: 'Custom', mode: 'custom' as const },
             ].map((p) => {
               const active =
@@ -312,8 +312,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 {image.name}
               </h4>
               <div className="flex items-center gap-2 text-[11px] text-gray-600 dark:text-gray-300 font-mono mt-0.5">
-                <span>{image.width} Ã— {image.height} px</span>
-                <span className="text-gray-400 dark:text-gray-500">â€¢</span>
+                <span>{image.width} × {image.height} px</span>
+                <span className="text-gray-400 dark:text-gray-500">•</span>
                 <span>{formatBytes(image.size)}</span>
               </div>
             </div>
@@ -558,7 +558,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               {/* Automatic Border Detection Sensitivity Bar (1 - 10 - 20) */}
               <div className="pt-2 border-t border-gray-200 dark:border-[#374151]/70 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-gray-600 dark:text-gray-400">Border Sensitivity (1â€“20):</span>
+                  <span className="text-gray-600 dark:text-gray-400">Border Sensitivity (1–20):</span>
                   <div className="flex items-center gap-1">
                     {[1, 10, 20].map((sens) => (
                       <button
@@ -612,13 +612,13 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-gray-600 dark:text-gray-400">Intelligent Grid:</span>
                     <span className="font-mono font-bold text-gray-900 dark:text-white">
-                      {autoGrid.rows} {autoGrid.rows === 1 ? 'row' : 'rows'} Ã— {autoGrid.cols} {autoGrid.cols === 1 ? 'col' : 'cols'}
+                      {autoGrid.rows} {autoGrid.rows === 1 ? 'row' : 'rows'} × {autoGrid.cols} {autoGrid.cols === 1 ? 'col' : 'cols'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400">
                     <span>Panel Dimensions:</span>
                     <span className="font-mono text-gray-700 dark:text-gray-300">
-                      â‰ˆ {approxW} Ã— {approxH} px
+                      ≈ {approxW} × {approxH} px
                     </span>
                   </div>
 
@@ -962,7 +962,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             <label className="text-[10px] uppercase tracking-widest text-gray-500 dark:text-gray-400 font-bold block">
               Spacing & Margins
             </label>
-            <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">0â€“500 px</span>
+            <span className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">0–500 px</span>
           </div>
 
           <div>
@@ -1564,17 +1564,17 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
             if (settings.enhanceTo8K || settings.resolutionMode === '8k') {
               mult = maxDim < 7680 ? 7680 / maxDim : 1.0;
-              label = maxDim < 7680 ? `8K Enhanced (${mult.toFixed(1)}Ã—)` : 'Native 8K+ Lossless';
+              label = maxDim < 7680 ? `8K Enhanced (${mult.toFixed(1)}×)` : 'Native 8K+ Lossless';
               badgeColor =
                 'text-[#10B981] bg-[#FFD400]/10 dark:bg-amber-950/40 border-[#FFD400]/40 dark:border-amber-800/40';
             } else if (settings.enhanceTo4K || settings.resolutionMode === '4k') {
               mult = maxDim < 3840 ? 3840 / maxDim : 1.0;
-              label = maxDim < 3840 ? `4K Enhanced (${mult.toFixed(1)}Ã—)` : 'Native 4K+ Lossless';
+              label = maxDim < 3840 ? `4K Enhanced (${mult.toFixed(1)}×)` : 'Native 4K+ Lossless';
               badgeColor =
                 'text-amber-700 dark:text-amber-300 bg-[#FFD400]/10 dark:bg-amber-950/40 border-[#FFD400]/40 dark:border-amber-800/40';
             } else if (settings.resolutionMode === '2k') {
               mult = maxDim < 2560 ? 2560 / maxDim : 1.0;
-              label = maxDim < 2560 ? `2K Enhanced (${mult.toFixed(1)}Ã—)` : 'Native 2K+ Lossless';
+              label = maxDim < 2560 ? `2K Enhanced (${mult.toFixed(1)}×)` : 'Native 2K+ Lossless';
               badgeColor =
                 'text-blue-700 dark:text-[#00E676] bg-[#10B981]/10 dark:bg-[#041812]/40 border-[#10B981]/35 dark:border-blue-800/40';
             } else if (settings.resolutionMode === 'custom') {
@@ -1589,7 +1589,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               <div className="p-2.5 rounded-md bg-gray-100 dark:bg-[#111827] border border-gray-200 dark:border-[#374151] flex items-center justify-between text-xs font-mono">
                 <span className="text-gray-500 dark:text-gray-400">Export Dimensions:</span>
                 <span className={`font-bold px-2 py-0.5 rounded border text-[11px] ${badgeColor}`}>
-                  {targetW} Ã— {targetH} px â€¢ {label}
+                  {targetW} × {targetH} px • {label}
                 </span>
               </div>
             );

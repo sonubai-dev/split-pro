@@ -588,7 +588,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                     {name}
                   </span>
                   <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
-                    {VIDEO_PRESETS[name].aspectRatio} â€¢ {VIDEO_PRESETS[name].durationPerSlide}s
+                    {VIDEO_PRESETS[name].aspectRatio} • {VIDEO_PRESETS[name].durationPerSlide}s
                   </span>
                 </button>
               ))}
@@ -1045,7 +1045,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
                           </span>
                           <span className="text-[10px] font-mono text-gray-500 dark:text-gray-400">
                             Motion: <strong className="text-[#10B981] dark:text-[#00E676] capitalize">{slide.motion.replace('_', ' ')}</strong>
-                            {slide.caption?.text && ' â€¢ Has Caption'}
+                            {slide.caption?.text && ' • Has Caption'}
                           </span>
                         </div>
                       </div>
@@ -1235,7 +1235,7 @@ export const VideoDrawer: React.FC<VideoDrawerProps> = ({
               >
                 <Film className="w-4 h-4 text-white" />
                 <span>
-                  Export Video ({settings.aspectRatio} â€¢ {settings.resolution})
+                  Export Video ({settings.aspectRatio} • {settings.resolution})
                 </span>
               </button>
             ) : (

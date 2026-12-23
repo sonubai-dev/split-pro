@@ -1296,7 +1296,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
           <div className="flex items-center gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
             <span className="hidden md:inline">
               <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">Space</kbd> Play ·{' '}
-              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">â†/â†’</kbd> Slide ·{' '}
+              <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">←/→</kbd> Slide ·{' '}
               <kbd className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">C</kbd> Raw
             </span>
             <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold">
@@ -1510,7 +1510,7 @@ export const MotionVideoStudio: React.FC<MotionVideoStudioProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold uppercase font-mono tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#10B981]" />
-                <span>Rendy-Style Reel Variations (1 Batch â†’ 6 Reels)</span>
+                <span>Rendy-Style Reel Variations (1 Batch → 6 Reels)</span>
               </span>
               <div className="flex items-center gap-3">
                 {variations.length > 0 && (

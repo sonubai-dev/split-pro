@@ -14,9 +14,6 @@
     "mcp": "tsx mcp-server/index.ts"
   },
   "dependencies": {
-    "@capacitor/android": "^9.2.0",
-    "@capacitor/cli": "^9.2.0",
-    "@capacitor/core": "^9.2.0",
     "@google/genai": "^2.4.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tailwindcss/vite": "^4.1.14",

@@ -11,7 +11,6 @@ import { useToast } from './hooks/useToast';
 import { useRecentExports, RecentExport } from './hooks/useRecentExports';
 import { PanelSlice, ProcessingProgress, BatchImageResult } from './types';
 import { calculateSlices, generatePanelOutputs } from './lib/imageEngine';
-import { createAndDownloadBatchZip } from './lib/exportUtils';
 import { AppView, parseViewFromHash, viewToHash } from './lib/viewRouter';
 import { syncEditorSettingsToCloud, fetchCloudEditorSettings } from './lib/firestoreService';
 
@@ -333,6 +332,7 @@ export default function App() {
       const zipBase = settings.namingPrefix?.trim() || 'all_slices_batch_export';
       const zipName = zipBase.endsWith('.zip') ? zipBase : `${zipBase}.zip`;
 
+      const { createAndDownloadBatchZip } = await import('./lib/exportUtils');
       await createAndDownloadBatchZip(batchOutputs, zipName, (percent) => {
         setProgress((prev) => ({
           ...prev,

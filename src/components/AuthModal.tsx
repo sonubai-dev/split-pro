@@ -268,7 +268,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                    placeholder="••••••••"
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-[#151D2C] text-gray-900 dark:text-white focus:ring-2 focus:ring-[#10B981] outline-none transition-all"
                   />
                 </div>
@@ -343,7 +343,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 }}
                 className="font-semibold text-[#10B981] dark:text-[#00E676] hover:underline"
               >
-                â† Back to Sign In
+                ← Back to Sign In
               </button>
             )}
           </div>

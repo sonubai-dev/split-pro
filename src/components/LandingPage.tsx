@@ -444,46 +444,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* ANDROID APP DOWNLOAD SECTION */}
-        <section id="android-app" className="max-w-4xl mx-auto px-4 sm:px-6 pb-8">
-          <div className="rounded-3xl bg-[#062C22] text-[#F4F9F6] border border-[#10B981]/30 p-6 sm:p-8 shadow-editorial flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-lg">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#041812] border border-[#10B981]/30 text-[11px] font-bold text-[#00E676]">
-                <Smartphone className="w-3.5 h-3.5" />
-                <span>ANDROID APP (.APK)</span>
-              </div>
-              <h2 className="text-xl sm:text-2xl font-extrabold tracking-[-0.03em]">
-                Take VistaroAI Anywhere on Android
-              </h2>
-              <p className="text-xs sm:text-sm text-[#8FB0A3] leading-relaxed">
-                Install the native Android APK built automatically via GitHub Actions. Slice AI grids,
-                trim borders, and export carousels directly on your phone.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row md:flex-col gap-2.5 shrink-0">
-              <a
-                href="https://github.com/sonubai-dev/split-pro/releases/latest/download/vistaro-android.apk"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#00E676] hover:bg-[#10B981] text-[#041812] text-xs font-bold transition-colors whitespace-nowrap shadow-md"
-              >
-                <Download className="w-4 h-4" />
-                <span>Download Android (.APK)</span>
-              </a>
-              <a
-                href="https://github.com/sonubai-dev/split-pro/releases"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#8FB0A3] hover:text-white transition-colors"
-              >
-                <span>View GitHub Releases</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            </div>
-          </div>
-        </section>
-
         {/* COMPANY & CONTACT SECTION */}
         <section id="contact" className="max-w-4xl mx-auto px-4 sm:px-6 pb-14">
           <div className="rounded-3xl bg-white border border-[#D9EAE2] p-6 sm:p-8 shadow-editorial">
