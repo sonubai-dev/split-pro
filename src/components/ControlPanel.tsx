@@ -1120,65 +1120,39 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <Sparkles className="w-3.5 h-3.5 text-[#10B981]" /> Resolution Mode
               </span>
               <span className="text-[11px] font-mono text-gray-500 dark:text-gray-400">
-                {settings.enhanceTo8K || settings.resolutionMode === '8k'
-                  ? '7680px Max (8K)'
-                  : settings.enhanceTo4K || settings.resolutionMode === '4k'
+                {settings.enhanceTo4K || settings.resolutionMode === '4k'
                   ? '3840px Max (4K)'
                   : settings.resolutionMode === '2k'
                   ? '2560px Max (2K)'
-                  : 'Native 1:1'}
+                  : '1:1 Native'}
               </span>
             </div>
 
-            {/* Big, thumb-friendly 8K / 4K / 2K / Native buttons */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-lg bg-gray-200/80 dark:bg-[#111827] border border-gray-300 dark:border-[#374151]">
+            {/* Clean Native / 2K / 4K buttons (8K removed, 1:1 Native default) */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-gray-200/80 dark:bg-[#111827] border border-gray-300 dark:border-[#374151]">
               <button
                 type="button"
                 onClick={() =>
                   onUpdateSettings({
-                    resolutionMode: '8k',
-                    enhanceTo8K: true,
+                    resolutionMode: 'original',
                     enhanceTo4K: false,
-                    sharpnessBoost: true,
-                    quality: 100,
-                  })
-                }
-                className={`py-2 px-2 rounded-md text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 ${
-                  settings.enhanceTo8K || settings.resolutionMode === '8k'
-                    ? 'bg-[#10B981] text-white shadow-xs ring-1 ring-amber-500'
-                    : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#1F2937]'
-                }`}
-                title="Scale image up to 8K Ultra-HD (7680px)"
-              >
-                <div className="flex items-center gap-1">
-                  <Zap className="w-3.5 h-3.5 text-amber-300" />
-                  <span>8K Ultra</span>
-                </div>
-                <span className="text-[9px] font-mono opacity-80 font-normal">7680px Max</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateSettings({
-                    resolutionMode: '4k',
-                    enhanceTo4K: true,
                     enhanceTo8K: false,
-                    sharpnessBoost: true,
-                    quality: 100,
+                    customScalePercent: 100,
+                    sharpnessBoost: false,
+                    sharpnessLevel: 'off',
                   })
                 }
                 className={`py-2 px-2 rounded-md text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 ${
-                  (settings.enhanceTo4K || settings.resolutionMode === '4k') &&
-                  !settings.enhanceTo8K &&
-                  settings.resolutionMode !== '8k'
-                    ? 'bg-[#FFD400] text-black shadow-md shadow-amber-900/20 ring-1 ring-amber-300'
+                  settings.resolutionMode !== '2k' &&
+                  settings.resolutionMode !== '4k' &&
+                  !settings.enhanceTo4K
+                    ? 'bg-[#00E676] text-[#041812] shadow-md'
                     : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#1F2937]'
                 }`}
-                title="Scale image up to 4K Ultra-HD (3840px)"
+                title="Keep original raw resolution (1:1)"
               >
-                <span>4K UHD</span>
-                <span className="text-[9px] font-mono opacity-80 font-normal">3840px Max</span>
+                <span>1:1 Native</span>
+                <span className="text-[9px] font-mono opacity-80 font-normal">Default</span>
               </button>
 
               <button
@@ -1189,13 +1163,12 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                     enhanceTo4K: false,
                     enhanceTo8K: false,
                     sharpnessBoost: true,
+                    sharpnessLevel: 'crisp',
                   })
                 }
                 className={`py-2 px-2 rounded-md text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 ${
-                  settings.resolutionMode === '2k' &&
-                  !settings.enhanceTo4K &&
-                  !settings.enhanceTo8K
-                    ? 'bg-[#00E676] text-[#041812] text-white shadow-md'
+                  settings.resolutionMode === '2k' && !settings.enhanceTo4K
+                    ? 'bg-[#00E676] text-[#041812] shadow-md'
                     : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#1F2937]'
                 }`}
                 title="Scale image up to 2K QHD (2560px)"
@@ -1208,23 +1181,23 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 type="button"
                 onClick={() =>
                   onUpdateSettings({
-                    resolutionMode: 'original',
-                    enhanceTo4K: false,
+                    resolutionMode: '4k',
+                    enhanceTo4K: true,
                     enhanceTo8K: false,
-                    customScalePercent: 100,
+                    sharpnessBoost: true,
+                    sharpnessLevel: 'ultra',
+                    quality: 100,
                   })
                 }
                 className={`py-2 px-2 rounded-md text-xs font-bold transition-all flex flex-col items-center justify-center gap-0.5 ${
-                  settings.resolutionMode === 'original' &&
-                  !settings.enhanceTo4K &&
-                  !settings.enhanceTo8K
-                    ? 'bg-[#00E676] text-[#041812] text-white shadow-md'
+                  settings.enhanceTo4K || settings.resolutionMode === '4k'
+                    ? 'bg-[#FFD400] text-black shadow-md shadow-amber-900/20 ring-1 ring-amber-300'
                     : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-[#1F2937]'
                 }`}
-                title="Keep original raw resolution (1:1)"
+                title="Scale image up to 4K Ultra-HD (3840px)"
               >
-                <span>1:1 Native</span>
-                <span className="text-[9px] font-mono opacity-80 font-normal">Source Size</span>
+                <span>4K UHD</span>
+                <span className="text-[9px] font-mono opacity-80 font-normal">3840px Max</span>
               </button>
             </div>
 
@@ -1260,20 +1233,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             </div>
 
             {/* Informational callout for active resolution */}
-            <div className="p-2.5 rounded-md text-[11px] leading-relaxed border transition-colors bg-[#FFD400]/5 dark:bg-[#FFD400]/10 border-[#FFD400]/20 text-gray-700 dark:text-gray-300">
-              {settings.enhanceTo8K || settings.resolutionMode === '8k' ? (
-                <div className="flex items-start gap-2">
-                  <Sparkles className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-bold text-[#10B981] block">
-                      8K Ultra-HD Active {settings.upscaleTarget !== 'canvas' ? '(Per Split Image)' : '(Full Sheet)'}
-                    </span>
-                    {settings.upscaleTarget !== 'canvas'
-                      ? 'Each individual storyboard panel is enhanced up to 7680px with progressive octave upscaling and razor-sharp contour definition.'
-                      : 'Outputs the total sliced canvas up to 7680px with razor-sharp edge sharpening for extreme detail and printing.'}
-                  </div>
-                </div>
-              ) : settings.enhanceTo4K || settings.resolutionMode === '4k' ? (
+            <div className="p-2.5 rounded-md text-[11px] leading-relaxed border transition-colors bg-[#10B981]/5 dark:bg-[#10B981]/10 border-[#10B981]/20 text-gray-700 dark:text-gray-300">
+              {settings.enhanceTo4K || settings.resolutionMode === '4k' ? (
                 <div className="flex items-start gap-2">
                   <Sparkles className="w-4 h-4 text-[#10B981] dark:text-[#FFD400] shrink-0 mt-0.5" />
                   <div>
@@ -1309,8 +1270,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#FFD400]/10 text-[#10B981] font-bold border border-[#FFD400]/20 uppercase">
                   {settings.sharpnessBoost === false || settings.sharpnessLevel === 'off'
                     ? 'Off'
-                    : settings.sharpnessLevel === 'studio8k'
-                    ? 'Studio 8K Master'
                     : settings.sharpnessLevel === 'subtle'
                     ? 'Subtle'
                     : settings.sharpnessLevel === 'crisp'
@@ -1319,19 +1278,18 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 </span>
               </div>
 
-              {/* 5 One-Tap Presets including Studio 8K */}
-              <div className="grid grid-cols-5 gap-1">
+              {/* 4 Clean One-Tap Presets (Off default, Studio 8K removed) */}
+              <div className="grid grid-cols-4 gap-1">
                 {[
-                  { id: 'studio8k', label: 'Studio 8K', desc: 'Master' },
-                  { id: 'ultra', label: 'Ultra', desc: 'Heavy' },
-                  { id: 'crisp', label: 'Crisp', desc: 'Balanced' },
-                  { id: 'subtle', label: 'Subtle', desc: 'Light' },
                   { id: 'off', label: 'Off', desc: 'Raw' },
+                  { id: 'subtle', label: 'Subtle', desc: 'Light' },
+                  { id: 'crisp', label: 'Crisp', desc: 'Balanced' },
+                  { id: 'ultra', label: 'Ultra', desc: 'Heavy' },
                 ].map((item) => {
                   const isActive =
                     item.id === 'off'
                       ? settings.sharpnessBoost === false || settings.sharpnessLevel === 'off'
-                      : settings.sharpnessBoost !== false && (settings.sharpnessLevel || 'studio8k') === item.id;
+                      : settings.sharpnessBoost !== false && settings.sharpnessLevel === item.id;
 
                   return (
                     <button
@@ -1716,7 +1674,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
                 <Layers className="w-4 h-4 text-white" />
                 <span>
                   Generate {sliceCount} Panels
-                  {settings.enhanceTo8K || settings.resolutionMode === '8k' ? ' (8K)' : settings.enhanceTo4K || settings.resolutionMode === '4k' ? ' (4K)' : ''}
+                  {settings.enhanceTo4K || settings.resolutionMode === '4k' ? ' (4K)' : ''}
                 </span>
               </>
             )}
