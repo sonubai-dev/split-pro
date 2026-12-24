@@ -145,7 +145,7 @@ export const PanelResults: React.FC<PanelResultsProps> = ({
             </h3>
             {panels.length > 0 && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#00E676]/15 text-[#10B981] border border-[#10B981]/30">
-                {is8K ? '8K' : is4K ? '4K' : 'HD'} · {panels.filter((p) => !excludedPanelIds?.has(p.id)).length}/{panels.length}
+                {is4K ? '4K' : 'Native'} · {panels.filter((p) => !excludedPanelIds?.has(p.id)).length}/{panels.length}
               </span>
             )}
           </div>

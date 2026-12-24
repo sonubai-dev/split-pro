@@ -369,7 +369,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 action: onOpenVideoStudio,
               },
               {
-                badge: '8K',
+                badge: 'HD',
                 title: 'Webtoon & Comic Panels',
                 desc: 'Split vertical strips and manga grids with precision row/col ordering.',
                 icon: Layers,
